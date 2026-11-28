@@ -255,6 +255,7 @@ body {
   font-size: 12.5px;
   line-height: 1.4;
   min-height: 18px;
+  max-width: 340px;
 }
 
 /* ---------------- Top App Bar ---------------- */
@@ -1027,8 +1028,7 @@ body {
 <script>
 // ---------------- Firebase Configuration ----------------
 const firebaseConfig = {
-  apiKey: "AIzaSyD88qO_V0WvTKLXBTH0due6mnVnBDIFmn8",
-  authDomain: "crazy-chat-7798.firebaseapp.com",
+  apiKey: "AIzaSyD88qO_V0WvTKLXBTH0due6mnVnBDIFmn8: "crazy-chat-7798.firebaseapp.com",
   databaseURL: "https://crazy-chat-7798-default-rtdb.firebaseio.com",
   projectId: "crazy-chat-7798",
   storageBucket: "crazy-chat-7798.firebasestorage.app",
@@ -1275,36 +1275,54 @@ toggleAuthModeBtn.addEventListener('click', () => {
 
 emailAuthForm.addEventListener('submit', async (e) => {
   e.preventDefault();
+  signinError.style.color = '#fca5a5';
   signinError.textContent = '';
   const email = authEmailInput.value.trim();
   const password = authPasswordInput.value;
   const displayName = authNameInput.value.trim();
 
+  const origLabel = emailSubmitBtn.textContent;
+  emailSubmitBtn.disabled = true;
+  emailSubmitBtn.textContent = isSignUpMode ? 'Creating account…' : 'Signing in…';
+
   try {
     if (isSignUpMode) {
       const cred = await auth.createUserWithEmailAndPassword(email, password);
       const finalName = displayName || email.split('@')[0];
-      await cred.user.updateProfile({ displayName: finalName });
-      await cred.user.sendEmailVerification().catch(() => {});
+      await cred.user.updateProfile({ displayName: finalName }).catch(() => {});
+      await db.ref(`users/${cred.user.uid}/name`).set(finalName).catch(() => {});
+      meName.textContent = finalName;
+      renderAvatar(meAvatar, { name: finalName });
+      cred.user.sendEmailVerification().catch(() => {});
       showToast('Account created! Verification email sent.');
     } else {
       await auth.signInWithEmailAndPassword(email, password);
     }
   } catch (err) {
-    signinError.textContent = err.message;
+    if (err.code === 'auth/operation-not-allowed') {
+      signinError.textContent = 'Enable Email/Password in Firebase Console → Authentication → Sign-in method.';
+    } else if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
+      signinError.textContent = 'Incorrect email or password. If you signed up with Google, tap Continue with Google.';
+    } else {
+      signinError.textContent = err.message;
+    }
+  } finally {
+    emailSubmitBtn.disabled = false;
+    emailSubmitBtn.textContent = origLabel;
   }
 });
 
 forgotPassBtn.addEventListener('click', async () => {
   const email = authEmailInput.value.trim();
   if (!email) {
+    signinError.style.color = '#fca5a5';
     signinError.textContent = 'Enter your email address above first, then tap Forgot password.';
     return;
   }
   try {
     await auth.sendPasswordResetEmail(email);
     signinError.style.color = '#5eead4';
-    signinError.textContent = 'Password reset email sent! Check your inbox.';
+    signinError.textContent = 'Password reset link sent to ' + email;
   } catch (err) {
     signinError.style.color = '#fca5a5';
     signinError.textContent = err.message;
@@ -1329,26 +1347,33 @@ auth.onAuthStateChanged(async (user) => {
   }
 
   currentUser = user;
+  const fallbackName = authNameInput.value.trim() || (user.email ? user.email.split('@')[0] : 'User');
   const profile = {
     uid: user.uid,
-    name: user.displayName || user.email.split('@')[0],
-    email: user.email.toLowerCase(),
+    name: user.displayName || fallbackName,
+    email: (user.email || '').toLowerCase(),
     photoURL: user.photoURL || '',
     online: true,
     lastSeen: firebase.database.ServerValue.TIMESTAMP
   };
 
-  await db.ref(`users/${user.uid}`).update(profile);
-  await db.ref(`emailToUid/${emailKey(user.email)}`).set(user.uid);
-  db.ref(`users/${user.uid}/online`).onDisconnect().set(false);
-  db.ref(`users/${user.uid}/lastSeen`).onDisconnect().set(firebase.database.ServerValue.TIMESTAMP);
-
   meName.textContent = profile.name;
   renderAvatar(meAvatar, profile);
-
   signinScreen.style.display = 'none';
   listScreen.style.display = 'flex';
   chatScreen.style.display = 'none';
+
+  try {
+    await db.ref(`users/${user.uid}`).update(profile);
+    if (user.email) {
+      await db.ref(`emailToUid/${emailKey(user.email)}`).set(user.uid);
+    }
+    db.ref(`users/${user.uid}/online`).onDisconnect().set(false);
+    db.ref(`users/${user.uid}/lastSeen`).onDisconnect().set(firebase.database.ServerValue.TIMESTAMP);
+  } catch (dbErr) {
+    console.error('Database sync error:', dbErr);
+    showToast('Signed in, but check Firebase Database rules');
+  }
 
   listenUsersAndChats();
   listenIncomingCalls();
@@ -1358,72 +1383,81 @@ function listenUsersAndChats() {
   db.ref('users').on('value', (snap) => {
     usersMap = snap.val() || {};
     usersMap[AI_UID] = AI_PROFILE;
-    renderConvoList();
-    if (activePeer) updateActivePeerHeader();
+    if (activePeer) updateActivePeerStatus();
   });
 
   if (userChatsRef) userChatsRef.off();
   userChatsRef = db.ref(`userChats/${currentUser.uid}`);
-  userChatsRef.on('value', () => renderConvoList());
-}
-
-function renderConvoList() {
-  if (!currentUser) return;
-  db.ref(`userChats/${currentUser.uid}`).once('value', (snap) => {
-    const chats = snap.val() || {};
-    const items = Object.entries(chats).map(([cId, meta]) => ({ cId, ...meta }));
-    items.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-
-    convoList.innerHTML = '';
-
-    // Always pin CrazyChatAI at the top
-    const aiChatId = chatIdFor(currentUser.uid, AI_UID);
-    const aiMeta = chats[aiChatId] || {
-      peerUid: AI_UID,
-      lastText: 'Ask anything, send photos/PDFs, or type /imagine',
-      updatedAt: 0
-    };
-    convoList.appendChild(buildConvoRow(aiChatId, AI_PROFILE, aiMeta, true));
-
-    items.forEach((item) => {
-      if (item.peerUid === AI_UID) return;
-      const peer = usersMap[item.peerUid] || {
-        uid: item.peerUid,
-        name: item.peerName || item.peerEmail || 'User',
-        email: item.peerEmail || ''
-      };
-      convoList.appendChild(buildConvoRow(item.cId, peer, item, false));
-    });
+  userChatsRef.on('value', (snap) => {
+    const data = snap.val() || {};
+    renderConversations(data);
   });
 }
 
-function buildConvoRow(cId, peer, meta, isAI) {
-  const row = document.createElement('div');
-  row.className = 'convo-item';
-  const av = document.createElement('div');
-  av.className = 'avatar lg';
-  renderAvatar(av, peer);
+function renderConversations(chatsData) {
+  const list = [];
+  const aiChatId = chatIdFor(currentUser.uid, AI_UID);
+  const aiEntry = chatsData[aiChatId] || {
+    peerUid: AI_UID,
+    lastMessage: 'Ask anything, share a photo/PDF, or /imagine',
+    updatedAt: Date.now()
+  };
+  list.push({ chatId: aiChatId, ...aiEntry, peerUid: AI_UID });
 
-  const info = document.createElement('div');
-  info.className = 'convo-meta';
-  info.innerHTML = `
-    <div class="convo-top">
-      <div class="convo-name">${escapeHtml(peer.name)}${isAI ? '<span class="ai-badge">AI</span>' : ''}</div>
-      <div class="convo-time">${meta.updatedAt ? formatTime(meta.updatedAt) : ''}</div>
-    </div>
-    <div class="convo-last">${escapeHtml(meta.lastText || 'Tap to start chatting')}</div>
-  `;
+  Object.entries(chatsData).forEach(([cid, info]) => {
+    if (cid === aiChatId) return;
+    list.push({ chatId: cid, ...info });
+  });
 
-  row.appendChild(av);
-  row.appendChild(info);
-  row.addEventListener('click', () => openChat(cId, peer));
-  return row;
-}
+  list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
-function escapeHtml(str) {
-  return String(str || '').replace(/[&<>"']/g, (m) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[m]));
+  convoList.innerHTML = '';
+  list.forEach((item) => {
+    const peer = item.peerUid === AI_UID
+      ? AI_PROFILE
+      : (usersMap[item.peerUid] || { uid: item.peerUid, name: item.peerName || item.peerEmail || 'User', email: item.peerEmail || '' });
+
+    const row = document.createElement('div');
+    row.className = 'convo-item';
+    row.onclick = () => openChat(peer);
+
+    const av = document.createElement('div');
+    av.className = 'avatar lg';
+    renderAvatar(av, peer);
+
+    const meta = document.createElement('div');
+    meta.className = 'convo-meta';
+
+    const top = document.createElement('div');
+    top.className = 'convo-top';
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'convo-name';
+    nameEl.textContent = peer.name || peer.email || 'User';
+    if (peer.uid === AI_UID) {
+      const badge = document.createElement('span');
+      badge.className = 'ai-badge';
+      badge.textContent = 'AI';
+      nameEl.appendChild(badge);
+    }
+
+    const timeEl = document.createElement('div');
+    timeEl.className = 'convo-time';
+    timeEl.textContent = formatTime(item.updatedAt);
+
+    top.appendChild(nameEl);
+    top.appendChild(timeEl);
+
+    const lastEl = document.createElement('div');
+    lastEl.className = 'convo-last';
+    lastEl.textContent = item.lastMessage || 'Tap to chat';
+
+    meta.appendChild(top);
+    meta.appendChild(lastEl);
+    row.appendChild(av);
+    row.appendChild(meta);
+    convoList.appendChild(row);
+  });
 }
 
 // ---------------- Start Chat by Email ----------------
@@ -1431,212 +1465,223 @@ newChatForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const targetEmail = peerEmailInput.value.trim().toLowerCase();
   if (!targetEmail) return;
-  if (targetEmail === currentUser.email.toLowerCase()) {
-    showToast("You can't chat with yourself");
+  if (targetEmail === (currentUser.email || '').toLowerCase()) {
+    showToast("That's your own email!");
+    return;
+  }
+  if (targetEmail === AI_PROFILE.email) {
+    peerEmailInput.value = '';
+    openChat(AI_PROFILE);
     return;
   }
 
-  const snap = await db.ref(`emailToUid/${emailKey(targetEmail)}`).once('value');
-  const peerUid = snap.val();
-  if (!peerUid) {
-    showToast('No user found with that email yet');
-    return;
+  try {
+    const snap = await db.ref(`emailToUid/${emailKey(targetEmail)}`).get();
+    if (!snap.exists()) {
+      showToast('User not found. Ask them to sign in once first.');
+      return;
+    }
+    const peerUid = snap.val();
+    const userSnap = await db.ref(`users/${peerUid}`).get();
+    const peer = userSnap.val() || { uid: peerUid, name: targetEmail.split('@')[0], email: targetEmail };
+    peerEmailInput.value = '';
+    openChat(peer);
+  } catch (err) {
+    showToast('Error looking up user: ' + err.message);
   }
-
-  const peerSnap = await db.ref(`users/${peerUid}`).once('value');
-  const peer = peerSnap.val() || { uid: peerUid, name: targetEmail.split('@')[0], email: targetEmail };
-  const cId = chatIdFor(currentUser.uid, peerUid);
-
-  const now = Date.now();
-  await db.ref(`userChats/${currentUser.uid}/${cId}`).update({
-    peerUid,
-    peerName: peer.name,
-    peerEmail: peer.email,
-    updatedAt: now
-  });
-  await db.ref(`userChats/${peerUid}/${cId}`).update({
-    peerUid: currentUser.uid,
-    peerName: currentUser.displayName || currentUser.email.split('@')[0],
-    peerEmail: currentUser.email.toLowerCase(),
-    updatedAt: now
-  });
-
-  peerEmailInput.value = '';
-  openChat(cId, peer);
 });
 
-// ---------------- Open & Render Chat ----------------
-function openChat(cId, peer) {
-  activeChatId = cId;
+// ---------------- Open / Close Chat ----------------
+function openChat(peer) {
   activePeer = peer;
+  activeChatId = chatIdFor(currentUser.uid, peer.uid);
   replyingTo = null;
   replyBar.classList.remove('show');
 
-  updateActivePeerHeader();
+  renderAvatar(chatAvatar, peer);
+  chatPeerName.textContent = peer.name || peer.email || 'Chat';
+  callActions.style.display = peer.uid === AI_UID ? 'none' : 'flex';
+  msgInput.placeholder = peer.uid === AI_UID
+    ? 'Ask AI, attach photo/PDF, or /imagine...'
+    : 'Message...';
+
+  updateActivePeerStatus();
+
   listScreen.style.display = 'none';
   chatScreen.style.display = 'flex';
 
   if (activeMsgsRef) activeMsgsRef.off();
-  activeMsgsRef = db.ref(`messages/${cId}`).limitToLast(120);
-  activeMsgsRef.on('value', (snap) => {
+  activeMsgsRef = db.ref(`messages/${activeChatId}`);
+  activeMsgsRef.limitToLast(100).on('value', (snap) => {
     const val = snap.val() || {};
     activeMessages = Object.entries(val).map(([id, m]) => ({ id, ...m }));
+    activeMessages.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
     renderMessages();
   });
 }
 
-function updateActivePeerHeader() {
+function updateActivePeerStatus() {
   if (!activePeer) return;
-  const fresh = usersMap[activePeer.uid] || activePeer;
-  activePeer = fresh;
-  renderAvatar(chatAvatar, fresh);
-  chatPeerName.textContent = fresh.name;
-
-  if (fresh.uid === AI_UID) {
-    chatPeerSub.textContent = 'Gemini 3.8 Flash • Image Gen & Media Reader';
-    chatPeerSub.classList.add('online');
-    callActions.style.display = 'none';
+  if (activePeer.uid === AI_UID) {
+    chatPeerSub.textContent = 'Gemini 3.8 Flash • Vision, Docs & /imagine';
+    chatPeerSub.className = 'chat-peer-sub online';
+    return;
+  }
+  const latest = usersMap[activePeer.uid] || activePeer;
+  if (latest.online) {
+    chatPeerSub.textContent = 'Online';
+    chatPeerSub.className = 'chat-peer-sub online';
   } else {
-    callActions.style.display = 'flex';
-    if (fresh.online) {
-      chatPeerSub.textContent = 'Online';
-      chatPeerSub.classList.add('online');
-    } else {
-      chatPeerSub.textContent = fresh.email || 'Offline';
-      chatPeerSub.classList.remove('online');
-    }
+    chatPeerSub.textContent = latest.lastSeen ? `Last seen ${formatTime(latest.lastSeen)}` : (latest.email || 'Offline');
+    chatPeerSub.className = 'chat-peer-sub';
   }
 }
 
 backBtn.addEventListener('click', () => {
-  if (activeMsgsRef) { activeMsgsRef.off(); activeMsgsRef = null; }
+  if (activeMsgsRef) {
+    activeMsgsRef.off();
+    activeMsgsRef = null;
+  }
   activeChatId = null;
   activePeer = null;
   chatScreen.style.display = 'none';
   listScreen.style.display = 'flex';
 });
 
+// ---------------- Render Messages ----------------
 function renderMessages() {
   messagesEl.innerHTML = '';
-  activeMessages.forEach((msg) => {
-    const isSent = msg.senderUid === currentUser.uid;
+  activeMessages.forEach((m) => {
+    const isSent = m.senderId === currentUser.uid;
     const row = document.createElement('div');
     row.className = `msg-row ${isSent ? 'sent' : 'received'}`;
 
     const bubble = document.createElement('div');
     bubble.className = 'bubble';
+    bubble.onclick = () => openMessageMenu(m);
 
-    if (msg.replyTo) {
+    if (m.replyTo) {
       const rq = document.createElement('div');
       rq.className = 'reply-quote';
-      rq.textContent = msg.replyTo;
+      rq.textContent = `${m.replyTo.senderName || 'Reply'}: ${m.replyTo.preview || ''}`;
       bubble.appendChild(rq);
     }
 
-    if (msg.type === 'image' && msg.imageData) {
+    if (m.type === 'image' && m.mediaUrl) {
       const img = document.createElement('img');
       img.className = 'msg-img';
-      img.src = msg.imageData;
-      img.alt = msg.text || 'Photo';
+      img.src = m.mediaUrl;
+      img.alt = m.text || 'Image';
       bubble.appendChild(img);
-      if (msg.text) {
+      if (m.text) {
         const cap = document.createElement('div');
         cap.style.marginTop = '6px';
-        cap.textContent = msg.text;
+        cap.textContent = m.text;
         bubble.appendChild(cap);
       }
-    } else if (msg.type === 'document') {
+    } else if (m.type === 'document' && m.mediaUrl) {
       const card = document.createElement('div');
       card.className = 'doc-card';
-      const ext = (msg.fileName || 'DOC').split('.').pop().toUpperCase().slice(0, 4);
+      const ext = (m.fileName || 'DOC').split('.').pop().toUpperCase().slice(0, 4);
       card.innerHTML = `
-        <div class="doc-icon">${escapeHtml(ext)}</div>
+        <div class="doc-icon">${ext}</div>
         <div class="doc-info">
-          <div class="doc-name">${escapeHtml(msg.fileName || 'Document')}</div>
-          <div class="doc-sub">${escapeHtml(msg.fileSize || 'Attached file')}</div>
+          <div class="doc-name">${escapeHtml(m.fileName || 'Document')}</div>
+          <div class="doc-sub">Tap to Save or Reply</div>
         </div>
       `;
       bubble.appendChild(card);
-      if (msg.text) {
+      if (m.text) {
         const cap = document.createElement('div');
         cap.style.marginTop = '6px';
-        cap.textContent = msg.text;
+        cap.textContent = m.text;
         bubble.appendChild(cap);
       }
-    } else if (msg.type === 'voice' && msg.audioData) {
-      const vb = document.createElement('div');
-      vb.className = 'voice-box';
+    } else if (m.type === 'audio' && m.mediaUrl) {
+      const vbox = document.createElement('div');
+      vbox.className = 'voice-box';
       const audio = document.createElement('audio');
       audio.controls = true;
-      audio.src = msg.audioData;
-      vb.appendChild(audio);
-      bubble.appendChild(vb);
+      audio.src = m.mediaUrl;
+      audio.onclick = (e) => e.stopPropagation();
+      vbox.appendChild(audio);
+      bubble.appendChild(vbox);
     } else {
-      bubble.appendChild(document.createTextNode(msg.text || ''));
+      bubble.appendChild(document.createTextNode(m.text || ''));
     }
 
-    bubble.addEventListener('click', (e) => {
-      if (e.target.tagName === 'AUDIO') return;
-      openMsgMenu(msg);
-    });
-
-    const time = document.createElement('div');
-    time.className = 'msg-time';
-    time.textContent = formatTime(msg.timestamp);
+    const timeEl = document.createElement('div');
+    timeEl.className = 'msg-time';
+    timeEl.textContent = formatTime(m.timestamp);
 
     row.appendChild(bubble);
-    row.appendChild(time);
+    row.appendChild(timeEl);
     messagesEl.appendChild(row);
   });
 
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
-// ---------------- Send Text / AI / Media / Voice ----------------
-async function pushMessage(payload, previewText) {
-  if (!activeChatId || !currentUser || !activePeer) return;
-  const now = Date.now();
-  const msgObj = {
-    senderUid: currentUser.uid,
-    timestamp: now,
-    ...payload
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+// ---------------- Send Text / AI / Media Messages ----------------
+async function writeMessage(msgObj, summaryText) {
+  if (!activeChatId || !activePeer) return;
+  const ts = firebase.database.ServerValue.TIMESTAMP;
+  const payload = {
+    senderId: currentUser.uid,
+    senderName: currentUser.displayName || currentUser.email,
+    timestamp: ts,
+    ...msgObj
   };
   if (replyingTo) {
-    msgObj.replyTo = replyingTo;
+    payload.replyTo = replyingTo;
     replyingTo = null;
     replyBar.classList.remove('show');
   }
 
-  await db.ref(`messages/${activeChatId}`).push(msgObj);
-  await db.ref(`userChats/${currentUser.uid}/${activeChatId}`).update({
+  await db.ref(`messages/${activeChatId}`).push(payload);
+
+  const myChatMeta = {
     peerUid: activePeer.uid,
-    peerName: activePeer.name,
+    peerName: activePeer.name || activePeer.email,
     peerEmail: activePeer.email || '',
-    lastText: previewText,
-    updatedAt: now
-  });
+    lastMessage: summaryText,
+    updatedAt: ts
+  };
+  await db.ref(`userChats/${currentUser.uid}/${activeChatId}`).set(myChatMeta);
 
   if (activePeer.uid !== AI_UID) {
-    await db.ref(`userChats/${activePeer.uid}/${activeChatId}`).update({
+    const peerChatMeta = {
       peerUid: currentUser.uid,
-      peerName: currentUser.displayName || currentUser.email.split('@')[0],
-      peerEmail: currentUser.email.toLowerCase(),
-      lastText: previewText,
-      updatedAt: now
-    });
+      peerName: currentUser.displayName || currentUser.email,
+      peerEmail: currentUser.email || '',
+      lastMessage: summaryText,
+      updatedAt: ts
+    };
+    await db.ref(`userChats/${activePeer.uid}/${activeChatId}`).set(peerChatMeta);
   }
 }
 
 async function handleSendText() {
   const text = msgInput.value.trim();
-  if (!text || !activeChatId) return;
+  if (!text || !activePeer) return;
   msgInput.value = '';
   msgInput.style.height = 'auto';
 
-  await pushMessage({ type: 'text', text }, text);
+  await writeMessage({ type: 'text', text }, text);
 
-  if (activePeer && activePeer.uid === AI_UID) {
-    await triggerCrazyChatAI(text, null);
+  if (activePeer.uid === AI_UID) {
+    if (text.toLowerCase().startsWith('/imagine ')) {
+      const prompt = text.slice(9).trim();
+      if (prompt) await askCrazyChatAIImage(prompt);
+    } else {
+      await askCrazyChatAI(text, null);
+    }
   }
 }
 
@@ -1652,129 +1697,128 @@ msgInput.addEventListener('input', () => {
   msgInput.style.height = Math.min(msgInput.scrollHeight, 110) + 'px';
 });
 
-// Attach Photo or Document
+// ---------------- Photo & Document Attachments ----------------
 attachBtn.addEventListener('click', () => mediaInput.click());
-mediaInput.addEventListener('change', async () => {
-  const file = mediaInput.files[0];
+
+mediaInput.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
   mediaInput.value = '';
-  if (!file || !activeChatId) return;
+  if (!file || !activePeer) return;
 
   const caption = msgInput.value.trim();
   msgInput.value = '';
   msgInput.style.height = 'auto';
 
-  if (file.type.startsWith('image/')) {
-    showToast('Compressing photo…');
-    const compressed = await compressImageFile(file);
-    await pushMessage(
-      { type: 'image', imageData: compressed.dataUrl, text: caption },
-      caption ? `📷 ${caption}` : '📷 Photo'
-    );
-    if (activePeer && activePeer.uid === AI_UID) {
-      await triggerCrazyChatAI(caption || 'Describe and analyze this photo.', {
-        data: compressed.base64,
-        mimeType: compressed.mimeType
-      });
+  try {
+    if (file.type.startsWith('image/')) {
+      showToast('Sending photo…');
+      const compressed = await compressImageFile(file, 960, 0.78);
+      await writeMessage(
+        { type: 'image', mediaUrl: compressed.dataUrl, text: caption, fileName: file.name },
+        caption ? `📷 ${caption}` : '📷 Photo'
+      );
+
+      if (activePeer.uid === AI_UID) {
+        await askCrazyChatAI(caption || 'Describe and analyze this image.', {
+          data: compressed.base64,
+          mimeType: compressed.mimeType
+        });
+      }
+    } else {
+      if (file.size > 3.5 * 1024 * 1024) {
+        showToast('Document must be under 3.5 MB');
+        return;
+      }
+      showToast('Sending document…');
+      const { dataUrl, base64 } = await fileToBase64(file);
+      const mimeType = file.type || 'application/octet-stream';
+      await writeMessage(
+        { type: 'document', mediaUrl: dataUrl, fileName: file.name, mimeType, text: caption },
+        `📄 ${file.name}`
+      );
+
+      if (activePeer.uid === AI_UID) {
+        await askCrazyChatAI(caption || `Read and summarize this document (${file.name}).`, {
+          data: base64,
+          mimeType
+        });
+      }
     }
-  } else {
-    if (file.size > 3.5 * 1024 * 1024) {
-      showToast('Please select a document under 3.5 MB');
-      return;
-    }
-    showToast('Uploading document…');
-    const { dataUrl, base64 } = await fileToBase64(file);
-    const sizeKb = Math.max(1, Math.round(file.size / 1024)) + ' KB';
-    await pushMessage(
-      {
-        type: 'document',
-        fileName: file.name,
-        fileSize: sizeKb,
-        fileData: dataUrl,
-        mimeType: file.type || 'application/octet-stream',
-        text: caption
-      },
-      caption ? `📄 ${file.name}: ${caption}` : `📄 ${file.name}`
-    );
-    if (activePeer && activePeer.uid === AI_UID) {
-      await triggerCrazyChatAI(caption || `Read and summarize this document (${file.name}).`, {
-        data: base64,
-        mimeType: file.type || 'application/pdf'
-      });
-    }
+  } catch (err) {
+    showToast('Attachment failed: ' + err.message);
   }
 });
 
-// ---------------- CrazyChatAI (Text, Media Reader & /imagine) ----------------
-async function triggerCrazyChatAI(userPrompt, attachedMedia) {
-  const chatIdSnapshot = activeChatId;
+// ---------------- CrazyChatAI (Text, Multimodal & /imagine) ----------------
+async function askCrazyChatAI(latestText, mediaPayload) {
+  const chatId = activeChatId;
   chatPeerSub.textContent = 'CrazyChatAI is thinking…';
-
   try {
-    const isImagine = /^\/imagine\s+/i.test(userPrompt);
-    if (isImagine) {
-      const imgPrompt = userPrompt.replace(/^\/imagine\s+/i, '').trim();
-      chatPeerSub.textContent = 'Generating image…';
-      const res = await fetch(AI_WORKER_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'image', prompt: imgPrompt })
-      });
-      const data = await res.json();
-      if (data.image) {
-        const compressedUrl = await compressDataUrl(data.image);
-        await db.ref(`messages/${chatIdSnapshot}`).push({
-          senderUid: AI_UID,
-          type: 'image',
-          imageData: compressedUrl,
-          text: `Generated: ${imgPrompt}`,
-          timestamp: Date.now()
-        });
-        await db.ref(`userChats/${currentUser.uid}/${chatIdSnapshot}`).update({
-          lastText: `🎨 ${imgPrompt}`,
-          updatedAt: Date.now()
-        });
-      } else {
-        throw new Error(data.error || 'Image generation failed');
-      }
-    } else {
-      const recent = activeMessages.slice(-10).map((m) => ({
-        role: m.senderUid === AI_UID ? 'model' : 'user',
-        text: m.text || (m.type === 'image' ? '[Photo]' : m.type === 'document' ? `[Document: ${m.fileName}]` : '')
-      }));
-      if (attachedMedia) {
-        recent.push({ role: 'user', text: userPrompt, media: attachedMedia });
-      }
-
-      const res = await fetch(AI_WORKER_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ history: recent })
-      });
-      const data = await res.json();
-      const replyText = data.reply || "Sorry, I couldn't generate a reply right now.";
-
-      await db.ref(`messages/${chatIdSnapshot}`).push({
-        senderUid: AI_UID,
-        type: 'text',
-        text: replyText,
-        timestamp: Date.now()
-      });
-      await db.ref(`userChats/${currentUser.uid}/${chatIdSnapshot}`).update({
-        lastText: replyText,
-        updatedAt: Date.now()
-      });
+    const recent = activeMessages.slice(-10).map((m) => ({
+      role: m.senderId === AI_UID ? 'model' : 'user',
+      text: m.text || (m.type === 'image' ? '[Photo]' : m.type === 'document' ? `[Document: ${m.fileName}]` : '')
+    }));
+    if (!recent.length) {
+      recent.push({ role: 'user', text: latestText });
     }
-  } catch (err) {
-    await db.ref(`messages/${chatIdSnapshot}`).push({
-      senderUid: AI_UID,
-      type: 'text',
-      text: `AI Error: ${err.message}`,
-      timestamp: Date.now()
+
+    const res = await fetch(AI_WORKER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ history: recent, media: mediaPayload })
     });
+    const data = await res.json();
+    const replyText = data.reply || data.error || 'No response from AI.';
+
+    const ts = firebase.database.ServerValue.TIMESTAMP;
+    await db.ref(`messages/${chatId}`).push({
+      senderId: AI_UID,
+      senderName: AI_PROFILE.name,
+      type: 'text',
+      text: replyText,
+      timestamp: ts
+    });
+    await db.ref(`userChats/${currentUser.uid}/${chatId}`).update({
+      lastMessage: replyText,
+      updatedAt: ts
+    });
+  } catch (err) {
+    showToast('AI error: ' + err.message);
   } finally {
-    if (activePeer && activePeer.uid === AI_UID) {
-      updateActivePeerHeader();
-    }
+    updateActivePeerStatus();
+  }
+}
+
+async function askCrazyChatAIImage(prompt) {
+  const chatId = activeChatId;
+  chatPeerSub.textContent = 'Generating image…';
+  try {
+    const res = await fetch(AI_WORKER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'image', prompt })
+    });
+    const data = await res.json();
+    if (!data.image) throw new Error(data.error || 'Image generation failed');
+
+    const safeDataUrl = await compressDataUrl(data.image, 900, 0.82);
+    const ts = firebase.database.ServerValue.TIMESTAMP;
+    await db.ref(`messages/${chatId}`).push({
+      senderId: AI_UID,
+      senderName: AI_PROFILE.name,
+      type: 'image',
+      mediaUrl: safeDataUrl,
+      text: prompt,
+      timestamp: ts
+    });
+    await db.ref(`userChats/${currentUser.uid}/${chatId}`).update({
+      lastMessage: `🎨 ${prompt}`,
+      updatedAt: ts
+    });
+  } catch (err) {
+    showToast('Image error: ' + err.message);
+  } finally {
+    updateActivePeerStatus();
   }
 }
 
@@ -1785,20 +1829,22 @@ voiceBtn.addEventListener('click', async () => {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       audioChunks = [];
       mediaRecorder = new MediaRecorder(stream);
-      mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunks.push(e.data);
+      };
       mediaRecorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(audioChunks, { type: 'audio/webm' });
         const reader = new FileReader();
         reader.onload = async () => {
-          await pushMessage({ type: 'voice', audioData: reader.result }, '🎤 Voice message');
+          await writeMessage({ type: 'audio', mediaUrl: reader.result }, '🎤 Voice message');
         };
         reader.readAsDataURL(blob);
       };
       mediaRecorder.start();
       isRecording = true;
       voiceBtn.classList.add('recording');
-      showToast('Recording… tap mic again to send');
+      showToast('Recording voice… tap mic again to send');
     } catch (err) {
       showToast('Microphone permission denied');
     }
@@ -1811,22 +1857,36 @@ voiceBtn.addEventListener('click', async () => {
   }
 });
 
-// ---------------- Message Context Menu ----------------
-function openMsgMenu(msg) {
+// ---------------- Message Context Menu (Reply / Save / Delete) ----------------
+function openMessageMenu(msg) {
   selectedMsg = msg;
-  menuDelete.style.display = msg.senderUid === currentUser.uid ? 'block' : 'none';
+  menuDelete.style.display = msg.senderId === currentUser.uid ? 'block' : 'none';
+  menuCopy.textContent = (msg.type === 'image' || msg.type === 'document') ? 'Save File' : 'Copy Text';
   msgMenu.classList.add('show');
 }
 
-menuCancel.addEventListener('click', () => msgMenu.classList.remove('show'));
-msgMenu.addEventListener('click', (e) => { if (e.target === msgMenu) msgMenu.classList.remove('show'); });
+function closeMessageMenu() {
+  msgMenu.classList.remove('show');
+  selectedMsg = null;
+}
+
+msgMenu.addEventListener('click', (e) => {
+  if (e.target === msgMenu) closeMessageMenu();
+});
+menuCancel.addEventListener('click', closeMessageMenu);
 
 menuReply.addEventListener('click', () => {
   if (!selectedMsg) return;
-  replyingTo = selectedMsg.text || (selectedMsg.type === 'image' ? '📷 Photo' : selectedMsg.type === 'document' ? `📄 ${selectedMsg.fileName}` : '🎤 Voice message');
-  replyBarText.textContent = `Replying to: ${replyingTo}`;
+  const preview = selectedMsg.text
+    || (selectedMsg.type === 'image' ? 'Photo' : selectedMsg.type === 'document' ? (selectedMsg.fileName || 'Document') : 'Voice message');
+  replyingTo = {
+    id: selectedMsg.id,
+    senderName: selectedMsg.senderName || 'Message',
+    preview
+  };
+  replyBarText.textContent = `Replying to ${replyingTo.senderName}: ${preview}`;
   replyBar.classList.add('show');
-  msgMenu.classList.remove('show');
+  closeMessageMenu();
   msgInput.focus();
 });
 
@@ -1837,69 +1897,54 @@ cancelReplyBtn.addEventListener('click', () => {
 
 menuCopy.addEventListener('click', async () => {
   if (!selectedMsg) return;
-  msgMenu.classList.remove('show');
-  if (selectedMsg.type === 'image' && selectedMsg.imageData) {
+  if ((selectedMsg.type === 'image' || selectedMsg.type === 'document') && selectedMsg.mediaUrl) {
     const a = document.createElement('a');
-    a.href = selectedMsg.imageData;
-    a.download = `crazy-chat-${Date.now()}.jpg`;
+    a.href = selectedMsg.mediaUrl;
+    a.download = selectedMsg.fileName || (selectedMsg.type === 'image' ? 'crazy-chat-image.jpg' : 'crazy-chat-document');
+    document.body.appendChild(a);
     a.click();
-    showToast('Photo saved');
-  } else if (selectedMsg.type === 'document' && selectedMsg.fileData) {
-    const a = document.createElement('a');
-    a.href = selectedMsg.fileData;
-    a.download = selectedMsg.fileName || 'document';
-    a.click();
-    showToast('Document saved');
+    a.remove();
+    showToast('Saved!');
   } else if (selectedMsg.text) {
     await navigator.clipboard.writeText(selectedMsg.text).catch(() => {});
-    showToast('Copied to clipboard');
+    showToast('Copied!');
   }
+  closeMessageMenu();
 });
 
 menuDelete.addEventListener('click', async () => {
   if (!selectedMsg || !activeChatId) return;
-  msgMenu.classList.remove('show');
-  await db.ref(`messages/${activeChatId}/${selectedMsg.id}`).remove();
+  await db.ref(`messages/${activeChatId}/${selectedMsg.id}`).remove().catch(() => {});
+  closeMessageMenu();
   showToast('Message deleted');
 });
 
 // ---------------- WebRTC Audio & Video Calls ----------------
-function startRingtone() {
+function playRingtone() {
+  stopRingtone();
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     ringtoneTimer = setInterval(() => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.frequency.value = 520;
-      gain.gain.value = 0.06;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, ctx.currentTime);
+      osc.frequency.setValueAtTime(660, ctx.currentTime + 0.18);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start();
-      setTimeout(() => osc.stop(), 240);
-    }, 1100);
+      osc.stop(ctx.currentTime + 0.46);
+    }, 1500);
   } catch (e) {}
 }
 
 function stopRingtone() {
-  if (ringtoneTimer) { clearInterval(ringtoneTimer); ringtoneTimer = null; }
-}
-
-function listenIncomingCalls() {
-  db.ref(`calls/${currentUser.uid}`).on('value', (snap) => {
-    const data = snap.val();
-    if (!data || !data.offer || callActive) {
-      incomingModal.classList.remove('show');
-      stopRingtone();
-      return;
-    }
-    incomingOfferData = data;
-    const caller = usersMap[data.fromUid] || { name: data.fromName || 'Caller' };
-    renderAvatar(incomingAvatar, caller);
-    incomingName.textContent = caller.name;
-    incomingType.textContent = data.video ? 'Incoming Video Call' : 'Incoming Voice Call';
-    incomingModal.classList.add('show');
-    startRingtone();
-  });
+  if (ringtoneTimer) {
+    clearInterval(ringtoneTimer);
+    ringtoneTimer = null;
+  }
 }
 
 audioCallBtn.addEventListener('click', () => startCall(false));
@@ -1910,25 +1955,33 @@ async function startCall(withVideo) {
   try {
     localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
   } catch (err) {
-    showToast('Camera/Microphone permission required');
+    showToast('Camera/Mic access denied');
     return;
   }
 
-  callPeerTitle.textContent = activePeer.name;
+  micOn = true;
+  camOn = withVideo;
+  localVideo.srcObject = localStream;
   localVideo.style.display = withVideo ? 'block' : 'none';
-  toggleCamBtn.style.display = withVideo ? 'grid' : 'none';
-  openCallOverlay(true);
-
-  callRef = db.ref(`calls/${activePeer.uid}`);
-  await callRef.set(null);
+  callPeerTitle.textContent = activePeer.name || activePeer.email;
+  callStatusBar.textContent = 'Calling…';
+  callOverlay.classList.add('show');
+  callActive = true;
 
   pc = new RTCPeerConnection(rtcConfig);
-  localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
-  pc.ontrack = (e) => { remoteVideo.srcObject = e.streams[0]; };
+  localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
 
-  pc.onicecandidate = (e) => {
-    if (e.candidate) {
-      callRef.child('callerCandidates').push(e.candidate.toJSON());
+  pc.ontrack = (event) => {
+    remoteVideo.srcObject = event.streams[0];
+    callStatusBar.textContent = 'Connected';
+  };
+
+  callRef = db.ref(`calls/${activePeer.uid}`);
+  await callRef.remove();
+
+  pc.onicecandidate = (event) => {
+    if (event.candidate && callRef) {
+      callRef.child('callerCandidates').push(event.candidate.toJSON());
     }
   };
 
@@ -1936,110 +1989,121 @@ async function startCall(withVideo) {
   await pc.setLocalDescription(offer);
 
   await callRef.set({
-    fromUid: currentUser.uid,
-    fromName: currentUser.displayName || currentUser.email.split('@')[0],
-    video: withVideo,
-    offer: { type: offer.type, sdp: offer.sdp }
+    callerUid: currentUser.uid,
+    callerName: currentUser.displayName || currentUser.email,
+    callerPhoto: currentUser.photoURL || '',
+    withVideo,
+    offer: { type: offer.type, sdp: offer.sdp },
+    status: 'ringing'
   });
 
   callRef.on('value', async (snap) => {
-    const val = snap.val();
-    if (!val) {
-      if (callActive) endCall(true);
+    const data = snap.val();
+    if (!data) {
+      endCall(false);
       return;
     }
-    if (val.answer && !pc.currentRemoteDescription) {
-      await pc.setRemoteDescription(new RTCSessionDescription(val.answer));
+    if (data.status === 'declined') {
+      showToast('Call declined');
+      endCall(false);
+      return;
+    }
+    if (data.answer && pc && !pc.currentRemoteDescription) {
+      await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
       callStatusBar.textContent = 'Connected';
     }
   });
 
   handledCalleeCandidatesRef = callRef.child('calleeCandidates');
   handledCalleeCandidatesRef.on('child_added', (snap) => {
-    const cand = snap.val();
-    if (cand && pc) pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+    const c = snap.val();
+    if (c && pc) pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
   });
 }
 
-acceptCallBtn.addEventListener('click', async () => {
-  if (!incomingOfferData) return;
-  stopRingtone();
-  incomingModal.classList.remove('show');
-
-  const withVideo = !!incomingOfferData.video;
-  try {
-    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
-  } catch (err) {
-    showToast('Microphone/Camera permission denied');
-    return;
-  }
-
-  callPeerTitle.textContent = incomingOfferData.fromName || 'Call';
-  localVideo.style.display = withVideo ? 'block' : 'none';
-  toggleCamBtn.style.display = withVideo ? 'grid' : 'none';
-  openCallOverlay(false);
-
-  callRef = db.ref(`calls/${currentUser.uid}`);
-  pc = new RTCPeerConnection(rtcConfig);
-  localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
-  pc.ontrack = (e) => { remoteVideo.srcObject = e.streams[0]; };
-
-  pc.onicecandidate = (e) => {
-    if (e.candidate) {
-      callRef.child('calleeCandidates').push(e.candidate.toJSON());
+function listenIncomingCalls() {
+  const myCallRef = db.ref(`calls/${currentUser.uid}`);
+  myCallRef.on('value', (snap) => {
+    const data = snap.val();
+    if (!data) {
+      incomingModal.classList.remove('show');
+      stopRingtone();
+      if (callActive && callRef && callRef.key === currentUser.uid) {
+        endCall(false);
+      }
+      return;
     }
-  };
-
-  await pc.setRemoteDescription(new RTCSessionDescription(incomingOfferData.offer));
-  const answer = await pc.createAnswer();
-  await pc.setLocalDescription(answer);
-  await callRef.child('answer').set({ type: answer.type, sdp: answer.sdp });
-  callStatusBar.textContent = 'Connected';
-
-  handledCallerCandidatesRef = callRef.child('callerCandidates');
-  handledCallerCandidatesRef.on('child_added', (snap) => {
-    const cand = snap.val();
-    if (cand && pc) pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+    if (data.status === 'ringing' && !callActive) {
+      incomingOfferData = data;
+      renderAvatar(incomingAvatar, { name: data.callerName, photoURL: data.callerPhoto });
+      incomingName.textContent = data.callerName || 'Incoming Call';
+      incomingType.textContent = data.withVideo ? 'Video Call' : 'Voice Call';
+      incomingModal.classList.add('show');
+      playRingtone();
+    }
   });
-
-  callRef.on('value', (snap) => {
-    if (!snap.val() && callActive) endCall(true);
-  });
-});
+}
 
 declineCallBtn.addEventListener('click', async () => {
   stopRingtone();
   incomingModal.classList.remove('show');
-  await db.ref(`calls/${currentUser.uid}`).set(null);
+  await db.ref(`calls/${currentUser.uid}/status`).set('declined').catch(() => {});
+  setTimeout(() => db.ref(`calls/${currentUser.uid}`).remove().catch(() => {}), 800);
 });
 
-function openCallOverlay(isCaller) {
-  callActive = true;
-  micOn = true;
-  camOn = true;
-  toggleMicBtn.classList.remove('off');
-  toggleCamBtn.classList.remove('off');
-  localVideo.srcObject = localStream;
-  callOverlay.classList.add('show');
-  callStatusBar.textContent = isCaller ? 'Calling…' : 'Connecting…';
-}
+acceptCallBtn.addEventListener('click', async () => {
+  stopRingtone();
+  incomingModal.classList.remove('show');
+  if (!incomingOfferData) return;
 
-// Lock viewport height to visualViewport on iOS/Android when software keyboard opens
-if (window.visualViewport) {
-  const syncViewport = () => {
-    document.body.style.height = window.visualViewport.height + 'px';
-    window.scrollTo(0, 0);
-  };
-  window.visualViewport.addEventListener('resize', syncViewport);
-  window.visualViewport.addEventListener('scroll', syncViewport);
-}
-
-// Prevent accidental pinch-zoom or outer-page bounce while allowing message list scroll
-document.addEventListener('touchmove', (e) => {
-  if (!e.target.closest('.messages, .convo-list, #signin-screen')) {
-    e.preventDefault();
+  const data = incomingOfferData;
+  const withVideo = !!data.withVideo;
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
+  } catch (err) {
+    showToast('Camera/Mic access denied');
+    await db.ref(`calls/${currentUser.uid}`).remove();
+    return;
   }
-}, { passive: false });
+
+  micOn = true;
+  camOn = withVideo;
+  localVideo.srcObject = localStream;
+  localVideo.style.display = withVideo ? 'block' : 'none';
+  callPeerTitle.textContent = data.callerName || 'Call';
+  callStatusBar.textContent = 'Connected';
+  callOverlay.classList.add('show');
+  callActive = true;
+
+  callRef = db.ref(`calls/${currentUser.uid}`);
+  pc = new RTCPeerConnection(rtcConfig);
+  localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+
+  pc.ontrack = (event) => {
+    remoteVideo.srcObject = event.streams[0];
+  };
+
+  pc.onicecandidate = (event) => {
+    if (event.candidate && callRef) {
+      callRef.child('calleeCandidates').push(event.candidate.toJSON());
+    }
+  };
+
+  await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+
+  await callRef.update({
+    status: 'connected',
+    answer: { type: answer.type, sdp: answer.sdp }
+  });
+
+  handledCallerCandidatesRef = callRef.child('callerCandidates');
+  handledCallerCandidatesRef.on('child_added', (snap) => {
+    const c = snap.val();
+    if (c && pc) pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+  });
+});
 
 toggleMicBtn.addEventListener('click', () => {
   if (!localStream) return;
@@ -2055,29 +2119,56 @@ toggleCamBtn.addEventListener('click', () => {
   toggleCamBtn.classList.toggle('off', !camOn);
 });
 
-hangupBtn.addEventListener('click', () => endCall(false));
+hangupBtn.addEventListener('click', () => endCall(true));
 
-function endCall(silent) {
-  if (callRef) {
-    callRef.off();
-    callRef.set(null).catch(() => {});
-  }
-  cleanupCall();
-  if (!silent) showToast('Call ended');
-}
-
-function cleanupCall() {
+async function endCall(removeNode) {
   stopRingtone();
   callActive = false;
-  if (pc) { pc.close(); pc = null; }
-  if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+  callOverlay.classList.remove('show');
+  incomingModal.classList.remove('show');
+
   if (handledCallerCandidatesRef) { handledCallerCandidatesRef.off(); handledCallerCandidatesRef = null; }
   if (handledCalleeCandidatesRef) { handledCalleeCandidatesRef.off(); handledCalleeCandidatesRef = null; }
-  callOverlay.classList.remove('show');
+
+  if (pc) {
+    pc.close();
+    pc = null;
+  }
+  if (localStream) {
+    localStream.getTracks().forEach((t) => t.stop());
+    localStream = null;
+  }
   remoteVideo.srcObject = null;
   localVideo.srcObject = null;
-}
-</script>
 
+  if (callRef) {
+    callRef.off();
+    if (removeNode) {
+      await callRef.remove().catch(() => {});
+    }
+    callRef = null;
+  }
+}
+
+// ---------------- Native Viewport & Rubber-Band Lock ----------------
+function syncAppHeight() {
+  const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  document.documentElement.style.height = vh + 'px';
+  document.body.style.height = vh + 'px';
+  window.scrollTo(0, 0);
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncAppHeight);
+  window.visualViewport.addEventListener('scroll', syncAppHeight);
+}
+window.addEventListener('resize', syncAppHeight);
+syncAppHeight();
+
+document.addEventListener('touchmove', (e) => {
+  if (!e.target.closest('.messages, .convo-list, #signin-screen, textarea')) {
+    e.preventDefault();
+  }
+}, { passive: false });
+</script>
 </body>
 </html>

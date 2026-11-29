@@ -1061,11 +1061,11 @@ body {
 const firebaseConfig = {
   apiKey: "AIzaSyD88qO_V0WvTKLXBTH0due6mnVnBDIFmn8",
   authDomain: "crazy-chat-7798.firebaseapp.com",
-  databaseURL: "https://crazy-chat-7798-default-rtdb.firebaseio.com",
+  databaseURL: "https://crazy-chat-7798-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "crazy-chat-7798",
   storageBucket: "crazy-chat-7798.firebasestorage.app",
-  messagingSenderId: "447209494158",
-  appId: "1:641157425610::web:c1a9ae75e42de1e92dc733"
+  messagingSenderId: "641157425610",
+  appId: "1:641157425610:web:c1a9ae75e42de1e92dc733"
 };
 
 firebase.initializeApp(firebaseConfig);
@@ -1191,6 +1191,8 @@ function emailKey(email) {
 }
 
 function chatIdFor(uidA, uidB) {
+  if (uidA === AI_UID) return 'ai_chat_' + uidB;
+  if (uidB === AI_UID) return 'ai_chat_' + uidA;
   return [uidA, uidB].sort().join('_');
 }
 
@@ -1293,11 +1295,6 @@ googleSigninBtn.addEventListener('click', async () => {
   signinError.style.color = '#fca5a5';
   signinError.textContent = '';
 
-  if (firebaseConfig.apiKey.includes('DummyKey')) {
-    signinError.textContent = 'Paste your real Firebase apiKey in crazy-chat.html first (Project Settings → Your apps).';
-    return;
-  }
-
   const origHtml = googleSigninBtn.innerHTML;
   googleSigninBtn.disabled = true;
   googleSigninBtn.textContent = 'Opening Google Sign-In…';
@@ -1350,11 +1347,6 @@ emailAuthForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   signinError.style.color = '#fca5a5';
   signinError.textContent = '';
-
-  if (firebaseConfig.apiKey.includes('DummyKey')) {
-    signinError.textContent = 'Paste your real Firebase apiKey in crazy-chat.html first (Project Settings → Your apps).';
-    return;
-  }
 
   const email = authEmailInput.value.trim();
   const password = authPasswordInput.value;
@@ -1469,10 +1461,12 @@ auth.onAuthStateChanged(async (user) => {
 function setupListeners() {
   const aiChatId = chatIdFor(currentUser.uid, AI_UID);
   const defaultAiEntry = {
-    chatId: aiChatId,
-    peerUid: AI_UID,
+    convoId: aiChatId,
+    otherUid: AI_UID,
+    otherName: 'CrazyChatAI',
+    isAi: true,
     lastMessage: 'Ask me anything, attach photos/docs, or type /imagine!',
-    timestamp: Date.now()
+    lastTs: Date.now()
   };
 
   renderConversations([defaultAiEntry]);
@@ -1482,21 +1476,22 @@ function setupListeners() {
     usersMap[AI_UID] = AI_PROFILE;
   }, () => {});
 
-  db.ref(`userConversations/${currentUser.uid}/${aiChatId}`).once('value', (snap) => {
-    if (!snap.exists()) {
-      db.ref(`userConversations/${currentUser.uid}/${aiChatId}`).set(defaultAiEntry).catch(() => {});
-    }
-  }, () => {});
-
   if (userChatsRef) userChatsRef.off();
   userChatsRef = db.ref('userConversations/' + currentUser.uid);
   userChatsRef.on('value', (snap) => {
     const data = snap.val() || {};
-    if (!data[aiChatId]) {
-      data[aiChatId] = defaultAiEntry;
+    const entries = Object.entries(data).map(([key, item]) => ({
+      convoId: item.convoId || item.chatId || key,
+      ...item
+    }));
+
+    const hasAi = entries.some((e) => e.isAi || e.otherUid === AI_UID || e.peerUid === AI_UID || e.convoId === aiChatId);
+    if (!hasAi) {
+      entries.push(defaultAiEntry);
     }
-    const list = Object.values(data).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-    renderConversations(list);
+
+    entries.sort((a, b) => ((b.lastTs || b.timestamp || 0) - (a.lastTs || a.timestamp || 0)));
+    renderConversations(entries);
   }, (err) => {
     console.warn('Database read blocked:', err);
     renderConversations([defaultAiEntry]);
@@ -1514,9 +1509,17 @@ function renderConversations(list) {
   }
 
   list.forEach((item) => {
-    const peer = item.peerUid === AI_UID
+    const isAiChat = Boolean(item.isAi) || item.otherUid === AI_UID || item.peerUid === AI_UID || (item.convoId && item.convoId.startsWith('ai_chat_'));
+    const peerUid = isAiChat ? AI_UID : (item.otherUid || item.peerUid || '');
+    const cachedPeer = usersMap[peerUid] || {};
+    const peer = isAiChat
       ? AI_PROFILE
-      : (usersMap[item.peerUid] || { uid: item.peerUid, name: item.peerName || item.peerEmail || 'User', email: item.peerEmail || '' });
+      : {
+          uid: peerUid,
+          name: item.otherName || item.peerName || cachedPeer.name || item.otherEmail || item.peerEmail || 'User',
+          email: item.otherEmail || item.peerEmail || cachedPeer.email || '',
+          photoURL: item.otherPhoto || item.peerPhoto || cachedPeer.photoURL || ''
+        };
 
     const row = document.createElement('div');
     row.className = 'convo-item';
@@ -1543,7 +1546,7 @@ function renderConversations(list) {
 
     const timeEl = document.createElement('div');
     timeEl.className = 'convo-time';
-    timeEl.textContent = formatTime(item.timestamp);
+    timeEl.textContent = formatTime(item.lastTs || item.timestamp);
 
     top.appendChild(nameEl);
     top.appendChild(timeEl);
@@ -1557,7 +1560,7 @@ function renderConversations(list) {
 
     row.appendChild(av);
     row.appendChild(meta);
-    row.addEventListener('click', () => openChat(peer));
+    row.addEventListener('click', () => openChat(peer, item.convoId));
     convoList.appendChild(row);
   });
 }
@@ -1590,9 +1593,9 @@ newChatForm.addEventListener('submit', async (e) => {
 });
 
 // ---------------- Open Chat & Messages ----------------
-function openChat(peer) {
+function openChat(peer, existingConvoId) {
   activePeer = peer;
-  activeChatId = chatIdFor(currentUser.uid, peer.uid);
+  activeChatId = existingConvoId || chatIdFor(currentUser.uid, peer.uid);
   replyingTo = null;
   replyBar.classList.remove('show');
 
@@ -1627,7 +1630,12 @@ function openChat(peer) {
   activeMsgsRef = db.ref('conversations/' + activeChatId + '/messages');
   activeMsgsRef.limitToLast(100).on('value', (snap) => {
     const val = snap.val() || {};
-    activeMessages = Object.entries(val).map(([id, m]) => ({ id, ...m }));
+    activeMessages = Object.entries(val).map(([id, m]) => ({
+      id,
+      ...m,
+      senderId: m.senderId || m.senderUid || m.uid || '',
+      timestamp: m.timestamp || m.ts || 0
+    }));
     activeMessages.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
     renderMessages();
   });
@@ -1644,7 +1652,7 @@ backBtn.addEventListener('click', () => {
 function renderMessages() {
   messagesEl.innerHTML = '';
   activeMessages.forEach((m) => {
-    const isMe = m.senderId === currentUser.uid;
+    const isMe = (m.senderId || m.senderUid) === currentUser.uid;
     const row = document.createElement('div');
     row.className = 'msg-row ' + (isMe ? 'sent' : 'received');
 
@@ -1779,7 +1787,9 @@ async function pushMessage(payload, previewText) {
   const ts = Date.now();
   const msgObj = {
     senderId: currentUser.uid,
+    senderUid: currentUser.uid,
     timestamp: ts,
+    ts: ts,
     ...payload
   };
   if (replyingTo) {
@@ -1797,23 +1807,27 @@ async function pushMessage(payload, previewText) {
     return;
   }
 
+  const isAi = activePeer.uid === AI_UID;
   db.ref(`userConversations/${currentUser.uid}/${activeChatId}`).set({
-    chatId: activeChatId,
-    peerUid: activePeer.uid,
-    peerName: activePeer.name,
-    peerEmail: activePeer.email || '',
+    convoId: activeChatId,
+    otherUid: activePeer.uid,
+    otherName: activePeer.name,
+    otherPhoto: activePeer.photoURL || '',
+    otherEmail: activePeer.email || '',
+    ...(isAi ? { isAi: true } : {}),
     lastMessage: previewText,
-    timestamp: ts
+    lastTs: ts
   }).catch(() => {});
 
-  if (activePeer.uid !== AI_UID) {
+  if (!isAi) {
     db.ref(`userConversations/${activePeer.uid}/${activeChatId}`).set({
-      chatId: activeChatId,
-      peerUid: currentUser.uid,
-      peerName: currentUser.name,
-      peerEmail: currentUser.email || '',
+      convoId: activeChatId,
+      otherUid: currentUser.uid,
+      otherName: currentUser.name,
+      otherPhoto: currentUser.photoURL || '',
+      otherEmail: currentUser.email || '',
       lastMessage: previewText,
-      timestamp: ts
+      lastTs: ts
     }).catch(() => {});
   }
 }
@@ -1919,8 +1933,12 @@ async function triggerAiResponse(userText, mediaAttachment) {
     if (typingRef) {
       await typingRef.set(payload).catch(() => {});
       await db.ref(`userConversations/${currentUser.uid}/${targetChatId}`).update({
+        convoId: targetChatId,
+        otherUid: AI_UID,
+        otherName: 'CrazyChatAI',
+        isAi: true,
         lastMessage: preview,
-        timestamp: Date.now()
+        lastTs: Date.now()
       }).catch(() => {});
     } else {
       activeMessages = activeMessages.filter((m) => m.id !== localTempId);

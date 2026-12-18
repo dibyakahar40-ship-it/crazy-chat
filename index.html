@@ -1196,6 +1196,16 @@ function chatIdFor(uidA, uidB) {
   return [uidA, uidB].sort().join('_');
 }
 
+function isMessageFromMe(m) {
+  if (!currentUser) return false;
+  const senderVal = m.senderId || m.senderUid || m.from || m.fromUid || m.authorUid || m.uid || m.sender || '';
+  if (senderVal === 'ai' || senderVal === AI_UID) return false;
+  if (senderVal === 'user') return true;
+  if (senderVal === currentUser.uid) return true;
+  if (currentUser.email && m.senderEmail && m.senderEmail.toLowerCase() === currentUser.email.toLowerCase()) return true;
+  return false;
+}
+
 function renderAvatar(el, profile) {
   el.innerHTML = '';
   const name = (profile && profile.name) || 'U';
@@ -1603,7 +1613,7 @@ function openChat(peer, existingConvoId) {
   chatPeerName.textContent = peer.name;
 
   if (peer.uid === AI_UID) {
-    chatPeerSub.textContent = 'Gemini 3.8 Flash • Text, Media & /imagine';
+    chatPeerSub.textContent = 'Gemini 4 Hydrogen • Text, Media & /imagine';
     chatPeerSub.className = 'chat-peer-sub online';
     callActions.style.display = 'none';
     msgInput.placeholder = 'Ask AI, attach photo/PDF, or /imagine...';
@@ -1633,7 +1643,6 @@ function openChat(peer, existingConvoId) {
     activeMessages = Object.entries(val).map(([id, m]) => ({
       id,
       ...m,
-      senderId: m.senderId || m.senderUid || m.uid || '',
       timestamp: m.timestamp || m.ts || 0
     }));
     activeMessages.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
@@ -1652,7 +1661,7 @@ backBtn.addEventListener('click', () => {
 function renderMessages() {
   messagesEl.innerHTML = '';
   activeMessages.forEach((m) => {
-    const isMe = (m.senderId || m.senderUid) === currentUser.uid;
+    const isMe = isMessageFromMe(m);
     const row = document.createElement('div');
     row.className = 'msg-row ' + (isMe ? 'sent' : 'received');
 
@@ -1735,7 +1744,7 @@ function escapeHtml(str) {
 function openMsgMenu(m) {
   selectedMsg = m;
   menuCopy.textContent = (m.type === 'image' || m.type === 'document' || m.type === 'audio') ? 'Save File' : 'Copy Text';
-  menuDelete.style.display = (m.senderId === currentUser.uid) ? 'block' : 'none';
+  menuDelete.style.display = isMessageFromMe(m) ? 'block' : 'none';
   msgMenu.classList.add('show');
 }
 
@@ -1788,6 +1797,7 @@ async function pushMessage(payload, previewText) {
   const msgObj = {
     senderId: currentUser.uid,
     senderUid: currentUser.uid,
+    from: currentUser.uid,
     timestamp: ts,
     ts: ts,
     ...payload
@@ -1908,6 +1918,8 @@ mediaInput.addEventListener('change', async () => {
 // ---------------- CrazyChatAI Integration ----------------
 async function triggerAiResponse(userText, mediaAttachment) {
   const targetChatId = activeChatId;
+  const cleanPrompt = (userText || '').trim() || 'Analyze this attachment.';
+
   let typingRef = null;
   const localTempId = 'ai_temp_' + Date.now();
 
@@ -1915,7 +1927,7 @@ async function triggerAiResponse(userText, mediaAttachment) {
     typingRef = db.ref('conversations/' + targetChatId + '/messages').push({
       senderId: AI_UID,
       type: 'text',
-      text: userText.toLowerCase().startsWith('/imagine') ? 'Generating image…' : 'Thinking…',
+      text: cleanPrompt.toLowerCase().startsWith('/imagine') ? 'Generating image…' : 'Thinking…',
       timestamp: Date.now()
     });
   } catch (_) {
@@ -1948,8 +1960,8 @@ async function triggerAiResponse(userText, mediaAttachment) {
   };
 
   try {
-    if (userText.toLowerCase().startsWith('/imagine')) {
-      const prompt = userText.replace(/^\/imagine\s*/i, '').trim() || 'A futuristic neon city at night';
+    if (cleanPrompt.toLowerCase().startsWith('/imagine')) {
+      const prompt = cleanPrompt.replace(/^\/imagine\s*/i, '').trim() || 'A futuristic neon city at night';
       const res = await fetch(AI_WORKER_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1969,29 +1981,30 @@ async function triggerAiResponse(userText, mediaAttachment) {
         await writeAiMessage({
           senderId: AI_UID,
           type: 'text',
-          text: 'Could not generate that image right now. Try another prompt!',
+          text: data.error || 'Could not generate that image right now. Try another prompt!',
           timestamp: Date.now()
         }, 'Image generation error');
       }
       return;
     }
 
-    const recentHistory = activeMessages.slice(-8).map((m) => ({
-      role: m.senderId === AI_UID ? 'model' : 'user',
-      text: m.text || (m.type === 'image' ? '[Image]' : m.type === 'document' ? `[Document: ${m.fileName}]` : '')
-    }));
-
-    if (mediaAttachment && recentHistory.length > 0) {
-      recentHistory[recentHistory.length - 1].media = mediaAttachment;
-    }
+    const singleTurn = [{
+      role: 'user',
+      text: cleanPrompt,
+      ...(mediaAttachment ? { media: mediaAttachment } : {})
+    }];
 
     const res = await fetch(AI_WORKER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ history: recentHistory, media: mediaAttachment })
+      body: JSON.stringify({
+        prompt: cleanPrompt,
+        history: singleTurn,
+        media: mediaAttachment
+      })
     });
     const data = await res.json();
-    const reply = data.reply || 'Sorry, I could not generate a reply.';
+    const reply = data.reply || data.error || 'Sorry, I could not generate a reply.';
 
     await writeAiMessage({
       senderId: AI_UID,

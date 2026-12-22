@@ -3,8 +3,8 @@
   "short_name": "Crazy Chat",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#14151c",
-  "theme_color": "#14151c",
+  "background_color": "#121214",
+  "theme_color": "#121214",
   "orientation": "portrait",
   "icons": [
     {

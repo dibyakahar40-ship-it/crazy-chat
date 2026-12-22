@@ -974,11 +974,119 @@ body {
   gap: 18px;
   z-index: 2;
 }
+
+/* ---------------- Loading Screens ---------------- */
+#app-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  transition: opacity 0.22s ease, visibility 0.22s ease;
+}
+#app-loader.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.loader-logo {
+  width: 60px;
+  height: 60px;
+  border-radius: 15px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.loader-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.loader-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.spinner {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-top-color: var(--text);
+  animation: ccSpin 0.72s linear infinite;
+  margin-top: 4px;
+}
+
+@keyframes ccSpin {
+  to { transform: rotate(360deg); }
+}
+
+#chat-loader {
+  flex: 1;
+  display: none;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 14px 12px;
+  overflow: hidden;
+}
+#chat-loader.show {
+  display: flex;
+}
+
+.skel-bubble {
+  height: 36px;
+  border-radius: 18px;
+  background: var(--received-bg);
+  animation: ccPulse 1.3s ease-in-out infinite;
+}
+.skel-bubble.received {
+  align-self: flex-start;
+  border-bottom-left-radius: 5px;
+}
+.skel-bubble.sent {
+  align-self: flex-end;
+  background: rgba(37, 99, 235, 0.24);
+  border-bottom-right-radius: 5px;
+}
+.skel-bubble.sm { width: 38%; }
+.skel-bubble.md { width: 56%; }
+.skel-bubble.lg { width: 70%; height: 50px; }
+
+@keyframes ccPulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
 </style>
 </head>
 <body>
 
 <div id="app">
+  <!-- APP LAUNCH LOADER -->
+  <div id="app-loader" role="status" aria-label="Loading Crazy Chat">
+    <div class="loader-logo">
+      <img src="apple-touch-icon.png" alt="Crazy Chat" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+      <svg style="display:none; width:38px; height:38px;" viewBox="0 0 36 36" fill="none">
+        <path d="M13 7C7.48 7 3 10.6 3 15c0 2 .9 3.8 2.38 5.2L4.5 24l3.9-1.3c1.42.5 3 .8 4.6.8 5.52 0 10-3.6 10-8.5S18.52 7 13 7z" fill="#3f3f46"/>
+        <path d="M23 13c5.52 0 10 3.6 10 8.5 0 2-.9 3.8-2.38 5.2l.88 3.8-3.9-1.3c-1.42.5-3 .8-4.6.8-5.52 0-10-3.6-10-8.5S17.48 13 23 13z" fill="#2563eb"/>
+        <circle cx="19.5" cy="21.5" r="1.2" fill="#f4f4f5"/>
+        <circle cx="23" cy="21.5" r="1.2" fill="#f4f4f5"/>
+        <circle cx="26.5" cy="21.5" r="1.2" fill="#f4f4f5"/>
+      </svg>
+    </div>
+    <div class="loader-title">Crazy Chat</div>
+    <div class="spinner" aria-hidden="true"></div>
+  </div>
+
   <!-- SIGN IN SCREEN -->
   <section id="signin-screen" class="screen">
     <div class="logo-badge">
@@ -1084,6 +1192,12 @@ body {
       </div>
     </header>
 
+    <div id="chat-loader" role="status" aria-label="Loading messages">
+      <div class="skel-bubble received md"></div>
+      <div class="skel-bubble sent sm"></div>
+      <div class="skel-bubble received lg"></div>
+      <div class="skel-bubble sent md"></div>
+    </div>
     <div id="messages" class="messages"></div>
 
     <div id="reply-bar">
@@ -1202,6 +1316,7 @@ const AI_PROFILE = {
 };
 
 // ---------------- DOM Elements ----------------
+const appLoader = document.getElementById('app-loader');
 const signinScreen = document.getElementById('signin-screen');
 const listScreen = document.getElementById('list-screen');
 const chatScreen = document.getElementById('chat-screen');
@@ -1230,6 +1345,7 @@ const callActions = document.getElementById('call-actions');
 const audioCallBtn = document.getElementById('audio-call-btn');
 const videoCallBtn = document.getElementById('video-call-btn');
 
+const chatLoader = document.getElementById('chat-loader');
 const messagesEl = document.getElementById('messages');
 const replyBar = document.getElementById('reply-bar');
 const replyBarText = document.getElementById('reply-bar-text');
@@ -1599,6 +1715,17 @@ async function enterApp(user, overrideName) {
   }
 }
 
+let appLoaderHidden = false;
+function hideAppLoader() {
+  if (appLoaderHidden || !appLoader) return;
+  appLoaderHidden = true;
+  appLoader.classList.add('hidden');
+  setTimeout(() => {
+    if (appLoader) appLoader.style.display = 'none';
+  }, 260);
+}
+setTimeout(hideAppLoader, 5000);
+
 auth.onAuthStateChanged(async (user) => {
   if (!user) {
     currentUser = null;
@@ -1607,10 +1734,12 @@ auth.onAuthStateChanged(async (user) => {
     signinScreen.style.display = 'flex';
     listScreen.style.display = 'none';
     chatScreen.style.display = 'none';
+    hideAppLoader();
     return;
   }
 
   await enterApp(user);
+  hideAppLoader();
 });
 
 // ---------------- Listeners & Conversation List ----------------
@@ -1782,9 +1911,16 @@ function openChat(peer, existingConvoId) {
   listScreen.style.display = 'none';
   chatScreen.style.display = 'flex';
 
+  const targetChatId = activeChatId;
+  activeMessages = [];
+  messagesEl.innerHTML = '';
+  messagesEl.style.display = 'none';
+  chatLoader.classList.add('show');
+
   if (activeMsgsRef) activeMsgsRef.off();
-  activeMsgsRef = db.ref('conversations/' + activeChatId + '/messages');
+  activeMsgsRef = db.ref('conversations/' + targetChatId + '/messages');
   activeMsgsRef.limitToLast(100).on('value', (snap) => {
+    if (activeChatId !== targetChatId) return;
     const val = snap.val() || {};
     activeMessages = Object.entries(val).map(([id, m]) => ({
       id,
@@ -1792,6 +1928,13 @@ function openChat(peer, existingConvoId) {
       timestamp: m.timestamp || m.ts || 0
     }));
     activeMessages.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    chatLoader.classList.remove('show');
+    messagesEl.style.display = 'flex';
+    renderMessages();
+  }, () => {
+    if (activeChatId !== targetChatId) return;
+    chatLoader.classList.remove('show');
+    messagesEl.style.display = 'flex';
     renderMessages();
   });
 }
@@ -1800,6 +1943,8 @@ backBtn.addEventListener('click', () => {
   if (activeMsgsRef) { activeMsgsRef.off(); activeMsgsRef = null; }
   activeChatId = null;
   activePeer = null;
+  chatLoader.classList.remove('show');
+  messagesEl.style.display = 'flex';
   chatScreen.style.display = 'none';
   listScreen.style.display = 'flex';
 });

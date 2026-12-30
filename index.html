@@ -628,11 +628,11 @@ textarea:focus-visible {
 
 /* ---------------- Top App Bar ---------------- */
 .topbar {
-  padding: 12px 14px 12px 16px;
+  padding: 12px 10px 12px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   background: var(--surface);
   border-bottom: 1px solid var(--divider);
   z-index: 10;
@@ -643,8 +643,9 @@ textarea:focus-visible {
 .brand-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
+  flex-shrink: 1;
 }
 
 .brand-mini-icon {
@@ -664,29 +665,31 @@ textarea:focus-visible {
 }
 
 .topbar-title {
-  font-size: 16.5px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .user-pill {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 3px 10px 3px 3px;
+  justify-content: center;
+  padding: 3px;
   border-radius: 999px;
   background: var(--surface-raised);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  max-width: 155px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
 }
 
 .avatar-wrap {
@@ -735,17 +738,12 @@ textarea:focus-visible {
 }
 
 .user-pill-name {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: none;
 }
 
 .icon-btn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 999px;
   border: none;
   background: transparent;
@@ -1893,6 +1891,359 @@ mark.msg-hl {
 .call-stats-pill.good { color: var(--online); }
 .call-stats-pill.fair { color: #facc15; }
 .call-stats-pill.poor { color: var(--danger-text); }
+
+/* ---------------- NASA Space Explorer Modal ---------------- */
+#nasa-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.68);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 69;
+  padding: 14px;
+}
+#nasa-modal.show { display: flex; }
+.nasa-sheet {
+  width: 100%;
+  max-width: 460px;
+  max-height: min(86dvh, 720px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-sheet);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  animation: sheetUp 0.16s ease-out;
+}
+.nasa-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(37, 99, 235, 0.18);
+  color: #93c5fd;
+  border: 1px solid rgba(37, 99, 235, 0.35);
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.nasa-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.nasa-tab {
+  flex: 1;
+  border: none;
+  border-radius: 9px;
+  padding: 7px 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.nasa-tab:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+.nasa-tab.active {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+.nasa-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.nasa-pane {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+.nasa-pane.active { display: flex; }
+
+.nasa-card {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.nasa-apod-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: #09090b;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.nasa-apod-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.nasa-apod-media iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+.nasa-apod-content {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.nasa-apod-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.3;
+}
+.nasa-apod-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.nasa-apod-desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.nasa-apod-desc.expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+.nasa-link-btn {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  color: #60a5fa;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+}
+.nasa-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nasa-btn {
+  flex: 1;
+  min-width: 96px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.nasa-btn:hover { background: var(--surface-hover); }
+.nasa-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+.nasa-btn.primary:hover { background: var(--accent-hover); }
+
+.nasa-search-row {
+  display: flex;
+  gap: 8px;
+}
+.nasa-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.nasa-chips::-webkit-scrollbar { display: none; }
+.nasa-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.nasa-tile {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.nasa-tile-img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #09090b;
+  cursor: zoom-in;
+  display: block;
+}
+.nasa-tile-foot {
+  padding: 7px 9px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.nasa-tile-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 30px;
+}
+.nasa-tile-share {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nasa-tile-share:hover {
+  background: var(--accent-soft);
+  border-color: rgba(37, 99, 235, 0.35);
+  color: #93c5fd;
+}
+
+.iss-card {
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.iss-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.iss-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.iss-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--online);
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+}
+.iss-map {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #0c1220;
+  display: block;
+}
+.iss-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.iss-metric {
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.iss-metric-label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.iss-metric-val {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.neo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.neo-item {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.neo-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.neo-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.neo-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(34, 197, 94, 0.14);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.25);
+  flex-shrink: 0;
+}
+.neo-pill.hazard {
+  background: rgba(220, 38, 38, 0.18);
+  color: #fca5a5;
+  border-color: rgba(220, 38, 38, 0.35);
+}
+.neo-meta {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.nasa-status {
+  text-align: center;
+  padding: 24px 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
 </style>
 </head>
 <body>
@@ -1982,6 +2333,12 @@ mark.msg-hl {
         <div class="topbar-title">Crazy Chat</div>
       </div>
       <div class="topbar-actions">
+        <button id="nasa-btn" class="icon-btn" type="button" title="NASA Space Explorer" aria-label="NASA Space Explorer">
+          <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4.5"/>
+            <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-24 12 12)"/>
+          </svg>
+        </button>
         <button id="people-btn" class="icon-btn icon-btn-badged" title="Online people" aria-label="Online people">
           <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
@@ -2232,6 +2589,99 @@ mark.msg-hl {
   </div>
 </div>
 
+<!-- NASA SPACE EXPLORER MODAL -->
+<div id="nasa-modal" role="dialog" aria-modal="true" aria-labelledby="nasa-title">
+  <div class="nasa-sheet">
+    <div class="people-head">
+      <div>
+        <div id="nasa-title" class="people-title">Space Explorer<span class="nasa-badge">NASA</span></div>
+        <div class="people-sub">Live APOD, image archive, ISS tracker &amp; asteroids</div>
+      </div>
+      <button id="nasa-close-btn" class="icon-btn" type="button" aria-label="Close">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="nasa-tabs" role="tablist">
+      <button class="nasa-tab active" type="button" role="tab" data-nasa-tab="apod">Today (APOD)</button>
+      <button class="nasa-tab" type="button" role="tab" data-nasa-tab="search">Library</button>
+      <button class="nasa-tab" type="button" role="tab" data-nasa-tab="live">ISS &amp; NEO</button>
+    </div>
+
+    <div class="nasa-body">
+      <div id="nasa-pane-apod" class="nasa-pane active">
+        <div id="nasa-apod-container" class="nasa-status">Loading NASA Astronomy Picture of the Day…</div>
+      </div>
+
+      <div id="nasa-pane-search" class="nasa-pane">
+        <form id="nasa-search-form" class="nasa-search-row">
+          <input id="nasa-search-input" class="auth-input" type="text" placeholder="Search Hubble, Webb, Mars, Apollo…" style="padding:8px 11px; font-size:13px;">
+          <button class="nasa-btn primary" type="submit" style="flex:0 0 auto; min-width:auto; padding:8px 14px;">Search</button>
+        </form>
+        <div class="nasa-chips">
+          <button class="ai-chip nasa-chip" type="button" data-q="james webb nebula">Webb</button>
+          <button class="ai-chip nasa-chip" type="button" data-q="mars rover surface">Mars</button>
+          <button class="ai-chip nasa-chip" type="button" data-q="apollo moon landing">Apollo</button>
+          <button class="ai-chip nasa-chip" type="button" data-q="saturn rings cassini">Saturn</button>
+          <button class="ai-chip nasa-chip" type="button" data-q="earth from space">Earth</button>
+          <button class="ai-chip nasa-chip" type="button" data-q="black hole galaxy">Black Hole</button>
+        </div>
+        <div id="nasa-search-results" class="nasa-status">Tap a topic or search NASA's public image archive.</div>
+      </div>
+
+      <div id="nasa-pane-live" class="nasa-pane">
+        <div class="nasa-card iss-card">
+          <div class="iss-head">
+            <div class="iss-title"><span class="iss-live-dot" aria-hidden="true"></span>ISS Live Tracker</div>
+            <button id="nasa-iss-share-btn" class="nasa-link-btn" type="button">Share to chat</button>
+          </div>
+          <svg id="iss-map" class="iss-map" viewBox="0 0 360 180" aria-label="ISS ground track map">
+            <defs>
+              <linearGradient id="oceanGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0f172a"/>
+                <stop offset="100%" stop-color="#090f1d"/>
+              </linearGradient>
+            </defs>
+            <rect width="360" height="180" fill="url(#oceanGrad)"/>
+            <line x1="0" y1="90" x2="360" y2="90" stroke="rgba(255,255,255,0.12)" stroke-dasharray="3 3"/>
+            <line x1="180" y1="0" x2="180" y2="180" stroke="rgba(255,255,255,0.10)" stroke-dasharray="3 3"/>
+            <line x1="0" y1="45" x2="360" y2="45" stroke="rgba(255,255,255,0.06)"/>
+            <line x1="0" y1="135" x2="360" y2="135" stroke="rgba(255,255,255,0.06)"/>
+            <line x1="90" y1="0" x2="90" y2="180" stroke="rgba(255,255,255,0.06)"/>
+            <line x1="270" y1="0" x2="270" y2="180" stroke="rgba(255,255,255,0.06)"/>
+            <!-- Simplified continental silhouettes -->
+            <path d="M40 35 L95 28 L112 52 L98 74 L84 82 L68 78 L52 62 Z" fill="rgba(148,163,184,0.18)"/>
+            <path d="M96 92 L124 104 L120 138 L106 160 L92 142 L88 112 Z" fill="rgba(148,163,184,0.18)"/>
+            <path d="M166 36 L222 28 L286 38 L302 68 L272 86 L236 80 L212 66 L186 70 L166 56 Z" fill="rgba(148,163,184,0.18)"/>
+            <path d="M174 82 L212 80 L226 108 L210 146 L188 148 L174 118 Z" fill="rgba(148,163,184,0.18)"/>
+            <path d="M276 118 L314 116 L320 142 L292 148 L274 134 Z" fill="rgba(148,163,184,0.18)"/>
+            <polyline id="iss-trail" fill="none" stroke="rgba(96,165,250,0.65)" stroke-width="1.6" points=""/>
+            <circle id="iss-pulse" cx="180" cy="90" r="10" fill="rgba(34,197,94,0.22)"/>
+            <circle id="iss-dot" cx="180" cy="90" r="4" fill="#22c55e" stroke="#ecfdf5" stroke-width="1.2"/>
+          </svg>
+          <div class="iss-metrics">
+            <div class="iss-metric"><div class="iss-metric-label">Latitude</div><div id="iss-lat" class="iss-metric-val">—</div></div>
+            <div class="iss-metric"><div class="iss-metric-label">Longitude</div><div id="iss-lon" class="iss-metric-val">—</div></div>
+            <div class="iss-metric"><div class="iss-metric-label">Altitude</div><div id="iss-alt" class="iss-metric-val">—</div></div>
+            <div class="iss-metric"><div class="iss-metric-label">Velocity</div><div id="iss-vel" class="iss-metric-val">—</div></div>
+          </div>
+          <div id="iss-updated" class="nasa-apod-meta">Waiting for live telemetry…</div>
+        </div>
+
+        <div class="iss-head" style="padding: 2px 2px 0;">
+          <div class="iss-title">Near-Earth Asteroids Today</div>
+          <span id="neo-count-label" class="nasa-apod-meta"></span>
+        </div>
+        <div id="nasa-neo-list" class="neo-list">
+          <div class="nasa-status">Loading NASA NeoWs asteroid feed…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- INCOMING CALL MODAL -->
 <div id="incoming-modal">
   <div id="incoming-avatar" class="avatar xl" style="margin-bottom:16px;"></div>
@@ -2392,6 +2842,24 @@ const peopleModal = document.getElementById('people-modal');
 const peopleSub = document.getElementById('people-sub');
 const peopleList = document.getElementById('people-list');
 const peopleCloseBtn = document.getElementById('people-close-btn');
+const nasaBtn = document.getElementById('nasa-btn');
+const nasaModal = document.getElementById('nasa-modal');
+const nasaCloseBtn = document.getElementById('nasa-close-btn');
+const nasaApodContainer = document.getElementById('nasa-apod-container');
+const nasaSearchForm = document.getElementById('nasa-search-form');
+const nasaSearchInput = document.getElementById('nasa-search-input');
+const nasaSearchResults = document.getElementById('nasa-search-results');
+const nasaIssShareBtn = document.getElementById('nasa-iss-share-btn');
+const issTrail = document.getElementById('iss-trail');
+const issPulse = document.getElementById('iss-pulse');
+const issDot = document.getElementById('iss-dot');
+const issLat = document.getElementById('iss-lat');
+const issLon = document.getElementById('iss-lon');
+const issAlt = document.getElementById('iss-alt');
+const issVel = document.getElementById('iss-vel');
+const issUpdated = document.getElementById('iss-updated');
+const neoCountLabel = document.getElementById('neo-count-label');
+const nasaNeoList = document.getElementById('nasa-neo-list');
 const profileModal = document.getElementById('profile-modal');
 const profileCloseBtn = document.getElementById('profile-close-btn');
 const profileAvatar = document.getElementById('profile-avatar');
@@ -3095,6 +3563,7 @@ auth.onAuthStateChanged(async (user) => {
     closeChatSearch(false);
     setComposerEditMode(null);
     peopleModal.classList.remove('show');
+    closeNasaModal();
     profileModal.classList.remove('show');
     lightboxModal.classList.remove('show');
     guestBanner.classList.remove('show', 'live');
@@ -4157,6 +4626,18 @@ async function handleSendText() {
   }
 
   delete draftsMap[activeChatId];
+
+  const lowerText = text.toLowerCase();
+  if (lowerText === '/apod' || lowerText.startsWith('/apod ')) {
+    await sendNasaSlashApod();
+    return;
+  }
+  if (lowerText === '/nasa' || lowerText.startsWith('/nasa ')) {
+    const q = text.replace(/^\/nasa\s*/i, '').trim() || 'james webb nebula';
+    await sendNasaSlashSearch(q);
+    return;
+  }
+
   await pushMessage({ type: 'text', text }, text);
 
   if (activePeer.uid === AI_UID) {
@@ -4725,6 +5206,7 @@ profileSaveBtn.addEventListener('click', async () => {
     renderAvatar(meAvatar, currentUser);
     renderAvatar(profileAvatar, currentUser);
     meName.textContent = newName;
+    profileBtn.title = `${newName} · Profile & settings`;
     profileIdName.textContent = newName;
     if (currentUser.isGuest) {
       guestBannerText.textContent = `Guest mode · Live (${newName})`;
@@ -4784,10 +5266,511 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// ---------------- NASA Space Explorer Module ----------------
+const NASA_APOD_CACHE_KEY = 'crazy_chat_nasa_apod_v1';
+const NASA_NEO_CACHE_KEY = 'crazy_chat_nasa_neo_v1';
+let nasaActiveTab = 'apod';
+let nasaCurrentApod = null;
+let nasaSearchLoaded = false;
+let nasaNeoLoaded = false;
+let issTimer = null;
+let issHistory = [];
+let issLatest = null;
+
+function todayIsoDate() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function readNasaCache(key, expectedDate) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || 'null');
+    if (raw && raw.date === expectedDate && raw.data) return raw.data;
+  } catch (_) {}
+  return null;
+}
+
+function writeNasaCache(key, date, data) {
+  try {
+    localStorage.setItem(key, JSON.stringify({ date, data }));
+  } catch (_) {}
+}
+
+function sharePayloadToChat(payload, previewText) {
+  closeNasaModal();
+  const sendNow = () => pushMessage(payload, previewText);
+  if (activeChatId && activePeer) {
+    sendNow();
+    showToast(`Shared to ${activePeer.name}!`);
+    return;
+  }
+  openChat(LOUNGE_PROFILE, LOUNGE_UID);
+  setTimeout(() => {
+    pushMessage(payload, previewText);
+    showToast('Shared to Global Lounge!');
+  }, 150);
+}
+
+async function fetchNasaLibrary(query, pageSize = 12) {
+  const url = `https://images-api.nasa.gov/search?q=${encodeURIComponent(query)}&media_type=image&page_size=${pageSize}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('NASA Image Library error ' + res.status);
+  const json = await res.json();
+  const items = (json && json.collection && json.collection.items) || [];
+  return items
+    .map((it) => {
+      const meta = (it.data && it.data[0]) || {};
+      const imgLinks = (it.links || []).filter((l) => l.render === 'image' && l.href);
+      if (!imgLinks.length) return null;
+      const thumbLink = imgLinks.find((l) => l.rel === 'preview') || imgLinks[0];
+      const fullLink = imgLinks.find((l) => l.href.includes('~medium.')) || imgLinks.find((l) => l.href.includes('~large.')) || imgLinks[0];
+      return {
+        title: meta.title || 'NASA Image',
+        date: meta.date_created ? meta.date_created.slice(0, 10) : '',
+        description: meta.description || '',
+        thumbUrl: thumbLink.href,
+        imageUrl: fullLink.href,
+        nasaId: meta.nasa_id || ''
+      };
+    })
+    .filter(Boolean);
+}
+
+async function fetchApodData(random = false) {
+  const today = todayIsoDate();
+  if (!random) {
+    const cached = readNasaCache(NASA_APOD_CACHE_KEY, today);
+    if (cached) return cached;
+  }
+  try {
+    const url = random
+      ? 'https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY&count=1'
+      : 'https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY';
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('APOD status ' + res.status);
+    const json = await res.json();
+    const item = Array.isArray(json) ? json[0] : json;
+    if (!item || !item.url) throw new Error('Invalid APOD payload');
+    const normalized = {
+      title: item.title || 'Astronomy Picture of the Day',
+      date: item.date || today,
+      explanation: item.explanation || '',
+      mediaType: item.media_type || 'image',
+      url: item.url,
+      hdurl: item.hdurl || item.url,
+      copyright: item.copyright || '',
+      source: 'NASA APOD'
+    };
+    if (!random) writeNasaCache(NASA_APOD_CACHE_KEY, today, normalized);
+    return normalized;
+  } catch (err) {
+    // Graceful fallback to keyless NASA Image Library if DEMO_KEY is rate-limited
+    const topics = ['james webb nebula', 'hubble galaxy', 'saturn rings', 'earth aurora space', 'mars perseverance'];
+    const pick = topics[Math.floor(Math.random() * topics.length)];
+    const lib = await fetchNasaLibrary(pick, 10);
+    if (!lib.length) throw err;
+    const chosen = lib[random ? Math.floor(Math.random() * lib.length) : 0];
+    return {
+      title: chosen.title,
+      date: chosen.date || today,
+      explanation: chosen.description,
+      mediaType: 'image',
+      url: chosen.imageUrl,
+      hdurl: chosen.imageUrl,
+      copyright: '',
+      source: 'NASA Image Library'
+    };
+  }
+}
+
+function renderApodCard(apod) {
+  nasaCurrentApod = apod;
+  nasaApodContainer.className = '';
+  nasaApodContainer.innerHTML = '';
+
+  const card = document.createElement('div');
+  card.className = 'nasa-card';
+
+  const media = document.createElement('div');
+  media.className = 'nasa-apod-media';
+  if (apod.mediaType === 'video' && /^https?:\/\//i.test(apod.url)) {
+    const iframe = document.createElement('iframe');
+    iframe.src = apod.url;
+    iframe.allowFullscreen = true;
+    iframe.title = apod.title;
+    media.appendChild(iframe);
+  } else {
+    const img = document.createElement('img');
+    img.src = apod.url;
+    img.alt = apod.title;
+    img.loading = 'lazy';
+    media.addEventListener('click', () => openLightbox(apod.hdurl || apod.url, `${apod.title}.jpg`));
+    media.appendChild(img);
+  }
+
+  const content = document.createElement('div');
+  content.className = 'nasa-apod-content';
+
+  const title = document.createElement('div');
+  title.className = 'nasa-apod-title';
+  title.textContent = apod.title;
+
+  const meta = document.createElement('div');
+  meta.className = 'nasa-apod-meta';
+  meta.textContent = [apod.source, apod.date, apod.copyright ? `© ${apod.copyright.trim()}` : ''].filter(Boolean).join(' · ');
+
+  const desc = document.createElement('div');
+  desc.className = 'nasa-apod-desc';
+  desc.textContent = apod.explanation || 'Real imagery from NASA.';
+
+  content.appendChild(title);
+  content.appendChild(meta);
+  content.appendChild(desc);
+
+  if ((apod.explanation || '').length > 180) {
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'nasa-link-btn';
+    moreBtn.textContent = 'Read more';
+    moreBtn.addEventListener('click', () => {
+      const expanded = desc.classList.toggle('expanded');
+      moreBtn.textContent = expanded ? 'Show less' : 'Read more';
+    });
+    content.appendChild(moreBtn);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'nasa-actions';
+
+  const shareBtn = document.createElement('button');
+  shareBtn.type = 'button';
+  shareBtn.className = 'nasa-btn primary';
+  shareBtn.textContent = activePeer ? `Share to ${activePeer.name}` : 'Share to Lounge';
+  shareBtn.addEventListener('click', () => {
+    const caption = `🚀 ${apod.title} (${apod.date})\n${apod.source}`;
+    if (apod.mediaType === 'image') {
+      sharePayloadToChat({ type: 'image', mediaUrl: apod.url, fileName: `${apod.title}.jpg`, text: caption }, `NASA: ${apod.title}`);
+    } else {
+      const txt = `${caption}\n${apod.url}`;
+      sharePayloadToChat({ type: 'text', text: txt }, `NASA: ${apod.title}`);
+    }
+  });
+
+  const askBtn = document.createElement('button');
+  askBtn.type = 'button';
+  askBtn.className = 'nasa-btn';
+  askBtn.textContent = 'Ask AI';
+  askBtn.addEventListener('click', () => {
+    closeNasaModal();
+    openChat(AI_PROFILE);
+    const prompt = `Tell me 3 cool facts about this NASA discovery: "${apod.title}" (${apod.date}).`;
+    msgInput.value = prompt;
+    msgInput.style.height = 'auto';
+    msgInput.style.height = Math.min(msgInput.scrollHeight, 110) + 'px';
+    sendBtn.classList.remove('idle');
+    msgInput.focus();
+  });
+
+  const randBtn = document.createElement('button');
+  randBtn.type = 'button';
+  randBtn.className = 'nasa-btn';
+  randBtn.style.flex = '0 0 auto';
+  randBtn.textContent = 'Random';
+  randBtn.addEventListener('click', () => loadApodView(true));
+
+  actions.appendChild(shareBtn);
+  actions.appendChild(askBtn);
+  actions.appendChild(randBtn);
+  content.appendChild(actions);
+
+  card.appendChild(media);
+  card.appendChild(content);
+  nasaApodContainer.appendChild(card);
+}
+
+async function loadApodView(random = false) {
+  nasaApodContainer.className = 'nasa-status';
+  nasaApodContainer.textContent = random ? 'Fetching a random NASA discovery…' : 'Loading NASA Astronomy Picture of the Day…';
+  try {
+    const apod = await fetchApodData(random);
+    renderApodCard(apod);
+  } catch (err) {
+    nasaApodContainer.textContent = 'Could not load NASA APOD right now. Try the Library tab or check your connection.';
+  }
+}
+
+async function runNasaSearch(query) {
+  const q = (query || '').trim();
+  if (!q) return;
+  nasaSearchInput.value = q;
+  nasaSearchResults.className = 'nasa-status';
+  nasaSearchResults.textContent = `Searching NASA archive for “${q}”…`;
+  try {
+    const items = await fetchNasaLibrary(q, 12);
+    if (!items.length) {
+      nasaSearchResults.textContent = 'No images found. Try another space keyword like Hubble, Mars, or Saturn.';
+      return;
+    }
+    nasaSearchResults.className = 'nasa-grid';
+    nasaSearchResults.innerHTML = '';
+    items.forEach((item) => {
+      const tile = document.createElement('div');
+      tile.className = 'nasa-tile';
+
+      const img = document.createElement('img');
+      img.className = 'nasa-tile-img';
+      img.src = item.thumbUrl || item.imageUrl;
+      img.alt = item.title;
+      img.loading = 'lazy';
+      img.addEventListener('click', () => openLightbox(item.imageUrl, `${item.title}.jpg`));
+
+      const foot = document.createElement('div');
+      foot.className = 'nasa-tile-foot';
+
+      const title = document.createElement('div');
+      title.className = 'nasa-tile-title';
+      title.textContent = item.title;
+
+      const share = document.createElement('button');
+      share.type = 'button';
+      share.className = 'nasa-tile-share';
+      share.textContent = 'Share to chat';
+      share.addEventListener('click', () => {
+        const caption = `🚀 ${item.title}${item.date ? ` (${item.date})` : ''}`;
+        sharePayloadToChat({ type: 'image', mediaUrl: item.imageUrl, fileName: `${item.title}.jpg`, text: caption }, `NASA: ${item.title}`);
+      });
+
+      foot.appendChild(title);
+      foot.appendChild(share);
+      tile.appendChild(img);
+      tile.appendChild(foot);
+      nasaSearchResults.appendChild(tile);
+    });
+  } catch (err) {
+    nasaSearchResults.className = 'nasa-status';
+    nasaSearchResults.textContent = 'Could not search NASA images right now.';
+  }
+}
+
+function latLonToSvg(lat, lon) {
+  const x = ((lon + 180) / 360) * 360;
+  const y = ((90 - lat) / 180) * 180;
+  return { x: Math.max(4, Math.min(356, x)), y: Math.max(4, Math.min(176, y)) };
+}
+
+async function pollIssPosition() {
+  try {
+    const res = await fetch('https://api.wheretheiss.at/v1/satellites/25544');
+    if (!res.ok) throw new Error('ISS API ' + res.status);
+    const data = await res.json();
+    const lat = Number(data.latitude);
+    const lon = Number(data.longitude);
+    const alt = Math.round(Number(data.altitude));
+    const vel = Math.round(Number(data.velocity));
+    issLatest = { lat, lon, alt, vel, visibility: data.visibility || '' };
+
+    issLat.textContent = `${lat.toFixed(2)}°`;
+    issLon.textContent = `${lon.toFixed(2)}°`;
+    issAlt.textContent = `${alt.toLocaleString()} km`;
+    issVel.textContent = `${vel.toLocaleString()} km/h`;
+    issUpdated.textContent = `Updated ${formatTime(Date.now())}${data.visibility ? ` · ${data.visibility}` : ''}`;
+
+    const pt = latLonToSvg(lat, lon);
+    issDot.setAttribute('cx', pt.x.toFixed(1));
+    issDot.setAttribute('cy', pt.y.toFixed(1));
+    issPulse.setAttribute('cx', pt.x.toFixed(1));
+    issPulse.setAttribute('cy', pt.y.toFixed(1));
+
+    // Avoid long wrap-around line across the date line
+    if (issHistory.length) {
+      const prev = issHistory[issHistory.length - 1];
+      if (Math.abs(pt.x - prev.x) > 180) issHistory = [];
+    }
+    issHistory.push(pt);
+    if (issHistory.length > 30) issHistory.shift();
+    issTrail.setAttribute('points', issHistory.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
+  } catch (err) {
+    issUpdated.textContent = 'Live ISS telemetry temporarily unavailable.';
+  }
+}
+
+function stopIssPolling() {
+  if (issTimer) { clearInterval(issTimer); issTimer = null; }
+}
+
+function startIssPolling() {
+  stopIssPolling();
+  pollIssPosition();
+  issTimer = setInterval(pollIssPosition, 5000);
+}
+
+async function loadNeoFeed() {
+  const today = todayIsoDate();
+  const cached = readNasaCache(NASA_NEO_CACHE_KEY, today);
+  const renderNeo = (items) => {
+    neoCountLabel.textContent = `${items.length} today`;
+    nasaNeoList.innerHTML = '';
+    if (!items.length) {
+      nasaNeoList.innerHTML = '<div class="nasa-status">No close-approach asteroids listed for today.</div>';
+      return;
+    }
+    items.slice(0, 8).forEach((neo) => {
+      const ca = (neo.close_approach_data && neo.close_approach_data[0]) || {};
+      const distKm = ca.miss_distance ? Math.round(Number(ca.miss_distance.kilometers)).toLocaleString() : '—';
+      const velKmh = ca.relative_velocity ? Math.round(Number(ca.relative_velocity.kilometers_per_hour)).toLocaleString() : '—';
+      const diamMax = neo.estimated_diameter && neo.estimated_diameter.meters
+        ? Math.round(Number(neo.estimated_diameter.meters.estimated_diameter_max))
+        : null;
+      const hazard = Boolean(neo.is_potentially_hazardous_asteroid);
+
+      const el = document.createElement('div');
+      el.className = 'neo-item';
+      const top = document.createElement('div');
+      top.className = 'neo-top';
+      const nm = document.createElement('div');
+      nm.className = 'neo-name';
+      nm.textContent = neo.name || 'Asteroid';
+      const pill = document.createElement('span');
+      pill.className = 'neo-pill' + (hazard ? ' hazard' : '');
+      pill.textContent = hazard ? 'Hazardous' : 'Safe';
+      top.appendChild(nm);
+      top.appendChild(pill);
+
+      const meta = document.createElement('div');
+      meta.className = 'neo-meta';
+      meta.textContent = `Miss: ${distKm} km · Speed: ${velKmh} km/h${diamMax ? ` · ~${diamMax} m` : ''}`;
+
+      el.appendChild(top);
+      el.appendChild(meta);
+      nasaNeoList.appendChild(el);
+    });
+  };
+
+  if (cached) {
+    renderNeo(cached);
+    return;
+  }
+
+  nasaNeoList.innerHTML = '<div class="nasa-status">Loading NASA NeoWs asteroid feed…</div>';
+  try {
+    const res = await fetch(`https://api.nasa.gov/neo/rest/v1/feed?start_date=${today}&end_date=${today}&api_key=DEMO_KEY`);
+    if (!res.ok) throw new Error('NeoWs ' + res.status);
+    const json = await res.json();
+    const list = (json.near_earth_objects && json.near_earth_objects[today]) || [];
+    list.sort((a, b) => {
+      const da = Number(((a.close_approach_data || [])[0] || {}).miss_distance?.kilometers || 1e15);
+      const db = Number(((b.close_approach_data || [])[0] || {}).miss_distance?.kilometers || 1e15);
+      return da - db;
+    });
+    writeNasaCache(NASA_NEO_CACHE_KEY, today, list);
+    renderNeo(list);
+  } catch (err) {
+    neoCountLabel.textContent = '';
+    nasaNeoList.innerHTML = '<div class="nasa-status">NASA NeoWs rate limit reached (DEMO_KEY). Try again in a bit.</div>';
+  }
+}
+
+function setNasaTab(tab) {
+  nasaActiveTab = tab;
+  nasaModal.querySelectorAll('.nasa-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.nasaTab === tab);
+  });
+  document.getElementById('nasa-pane-apod').classList.toggle('active', tab === 'apod');
+  document.getElementById('nasa-pane-search').classList.toggle('active', tab === 'search');
+  document.getElementById('nasa-pane-live').classList.toggle('active', tab === 'live');
+
+  if (tab === 'live') {
+    startIssPolling();
+    if (!nasaNeoLoaded) {
+      nasaNeoLoaded = true;
+      loadNeoFeed();
+    }
+  } else {
+    stopIssPolling();
+  }
+
+  if (tab === 'search' && !nasaSearchLoaded) {
+    nasaSearchLoaded = true;
+    runNasaSearch('james webb nebula');
+  }
+}
+
+function openNasaModal() {
+  nasaModal.classList.add('show');
+  if (!nasaCurrentApod) loadApodView(false);
+  setNasaTab(nasaActiveTab);
+}
+
+function closeNasaModal() {
+  nasaModal.classList.remove('show');
+  stopIssPolling();
+}
+
+nasaBtn.addEventListener('click', openNasaModal);
+nasaCloseBtn.addEventListener('click', closeNasaModal);
+nasaModal.addEventListener('click', (e) => {
+  if (e.target === nasaModal) closeNasaModal();
+});
+nasaModal.querySelectorAll('.nasa-tab').forEach((btn) => {
+  btn.addEventListener('click', () => setNasaTab(btn.dataset.nasaTab));
+});
+nasaSearchForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  runNasaSearch(nasaSearchInput.value);
+});
+nasaModal.querySelectorAll('.nasa-chip').forEach((chip) => {
+  chip.addEventListener('click', () => runNasaSearch(chip.dataset.q));
+});
+nasaIssShareBtn.addEventListener('click', () => {
+  if (!issLatest) {
+    showToast('Waiting for live ISS coordinates…');
+    return;
+  }
+  const mapUrl = `https://www.openstreetmap.org/?mlat=${issLatest.lat.toFixed(3)}&mlon=${issLatest.lon.toFixed(3)}#map=4/${issLatest.lat.toFixed(3)}/${issLatest.lon.toFixed(3)}`;
+  const text = `🛰️ ISS Live Position\nLat: ${issLatest.lat.toFixed(2)}°, Lon: ${issLatest.lon.toFixed(2)}°\nAlt: ${issLatest.alt.toLocaleString()} km · Speed: ${issLatest.vel.toLocaleString()} km/h\n${mapUrl}`;
+  sharePayloadToChat({ type: 'text', text }, '🛰️ ISS Live Position');
+});
+
+async function sendNasaSlashApod() {
+  showToast('Fetching NASA Picture of the Day…');
+  try {
+    const apod = await fetchApodData(false);
+    const caption = `🚀 ${apod.title} (${apod.date})\n${apod.source}`;
+    if (apod.mediaType === 'image') {
+      await pushMessage({ type: 'image', mediaUrl: apod.url, fileName: `${apod.title}.jpg`, text: caption }, `NASA: ${apod.title}`);
+    } else {
+      await pushMessage({ type: 'text', text: `${caption}\n${apod.url}` }, `NASA: ${apod.title}`);
+    }
+  } catch (_) {
+    showToast('Could not fetch NASA APOD right now.');
+  }
+}
+
+async function sendNasaSlashSearch(query) {
+  showToast(`Searching NASA for “${query}”…`);
+  try {
+    const items = await fetchNasaLibrary(query, 8);
+    if (!items.length) {
+      showToast(`No NASA image found for “${query}”.`);
+      return;
+    }
+    const pick = items[Math.floor(Math.random() * Math.min(items.length, 5))];
+    const caption = `🚀 ${pick.title}${pick.date ? ` (${pick.date})` : ''}`;
+    await pushMessage({ type: 'image', mediaUrl: pick.imageUrl, fileName: `${pick.title}.jpg`, text: caption }, `NASA: ${pick.title}`);
+  } catch (_) {
+    showToast('Could not reach NASA Image Library.');
+  }
+}
+
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (lightboxModal.classList.contains('show')) {
     lightboxModal.classList.remove('show');
+  } else if (nasaModal.classList.contains('show')) {
+    closeNasaModal();
   } else if (profileModal.classList.contains('show')) {
     profileModal.classList.remove('show');
   } else if (peopleModal.classList.contains('show')) {

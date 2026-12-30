@@ -1575,7 +1575,7 @@ textarea:focus-visible {
         </svg>
         Continue as Guest
       </button>
-      <div class="guest-note">Join live as a guest with Global Lounge, AI, media &amp; calls.</div>
+      <div class="guest-note">Live Global Lounge, AI, media &amp; calls.</div>
     </div>
 
     <div id="signin-error"></div>
@@ -1827,27 +1827,6 @@ const LOUNGE_PROFILE = {
   isLounge: true
 };
 
-const GUEST_STORAGE_KEY = "crazy_chat_guest_rt_v1";
-const GUEST_CHANNEL_NAME = "crazy-chat-guest-rt-v1";
-const DEMO_PEERS = {
-  guest_peer_maya: {
-    uid: "guest_peer_maya",
-    name: "Maya Lin",
-    email: "maya@demo.crazychat.local",
-    photoURL: "",
-    online: true,
-    isDemo: true
-  },
-  guest_peer_alex: {
-    uid: "guest_peer_alex",
-    name: "Alex Rivera",
-    email: "alex@demo.crazychat.local",
-    photoURL: "",
-    online: false,
-    isDemo: true
-  }
-};
-
 // ---------------- DOM Elements ----------------
 const appEl = document.getElementById('app');
 const appLoader = document.getElementById('app-loader');
@@ -1926,18 +1905,9 @@ const hangupBtn = document.getElementById('hangup-btn');
 
 // ---------------- State ----------------
 let currentUser = null;
-let isGuestMode = false; // true only in cross-tab BroadcastChannel fallback guest mode
-let isFirebaseGuest = false; // true when signed in via Firebase Anonymous Auth
-let guestConversations = [];
-let guestMessages = {};
-let guestReplyTimers = [];
-let guestReplyCounter = 0;
-let guestChannel = null;
-let guestHeartbeatTimer = null;
-let guestPeersMap = {};
-let guestTypingMap = {}; // { [chatId]: { [uid]: { name, ts } } }
-let guestTypingExpiryTimer = null;
-let activeTabGuestUid = null;
+let isFirebaseGuest = false;
+let enteredUid = null;
+let pendingDisplayName = null;
 let isSignUpMode = false;
 let usersMap = {};
 let presenceMap = {};
@@ -2228,16 +2198,17 @@ emailAuthForm.addEventListener('submit', async (e) => {
   try {
     if (isSignUpMode) {
       const displayName = authNameInput.value.trim() || email.split('@')[0];
+      pendingDisplayName = displayName;
       const cred = await auth.createUserWithEmailAndPassword(email, password);
-      await cred.user.updateProfile({ displayName });
+      await cred.user.updateProfile({ displayName }).catch(() => {});
       cred.user.sendEmailVerification().catch(() => {});
-      await enterApp(cred.user, displayName);
       showToast('Account created!');
     } else {
-      const cred = await auth.signInWithEmailAndPassword(email, password);
-      await enterApp(cred.user);
+      pendingDisplayName = null;
+      await auth.signInWithEmailAndPassword(email, password);
     }
   } catch (err) {
+    pendingDisplayName = null;
     if (err.code === 'auth/operation-not-allowed') {
       signinError.textContent = 'Enable Email/Password in Firebase Console → Authentication → Sign-in method.';
     } else {
@@ -2267,6 +2238,16 @@ forgotPassBtn.addEventListener('click', async () => {
 });
 
 // ---------------- Shared Real-Time Helpers ----------------
+auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+
+function formatMessagePreview(m) {
+  if (!m) return 'Say hi!';
+  if (m.type === 'image') return m.text || 'Photo';
+  if (m.type === 'document') return m.text || ('Document: ' + (m.fileName || 'file'));
+  if (m.type === 'audio') return 'Voice message';
+  return m.text || 'Say hi!';
+}
+
 function cleanupChatListeners() {
   if (activeMsgsRef) { activeMsgsRef.off(); activeMsgsRef = null; }
   if (activePresenceRef) { activePresenceRef.off(); activePresenceRef = null; }
@@ -2275,9 +2256,6 @@ function cleanupChatListeners() {
   if (myTypingRef) {
     myTypingRef.remove().catch(() => {});
     myTypingRef = null;
-  }
-  if (isGuestMode && activeChatId && currentUser) {
-    broadcastGuestTyping(activeChatId, false);
   }
   peerTypingMap = {};
 }
@@ -2314,37 +2292,19 @@ function updateChatHeaderSubtitle() {
 }
 
 function getLivePeopleList() {
-  const now = Date.now();
   const result = [];
   const myUid = currentUser ? currentUser.uid : '';
-
-  if (isGuestMode) {
-    Object.values(guestPeersMap).forEach((p) => {
-      if (!p || p.uid === myUid) return;
-      const online = Boolean(p.lastSeen && (now - p.lastSeen < 12000));
-      if (!online) return;
-      result.push({
-        uid: p.uid,
-        name: p.name || 'Guest',
-        email: '',
-        photoURL: '',
-        online: true,
-        isGuest: true
-      });
-    });
-    Object.values(DEMO_PEERS).forEach((p) => {
-      result.push({ ...p });
-    });
-    return result;
-  }
-
   const allUids = new Set([...Object.keys(usersMap), ...Object.keys(presenceMap)]);
+
   allUids.forEach((uid) => {
     if (!uid || uid === myUid || uid === AI_UID || uid === LOUNGE_UID) return;
     const u = usersMap[uid] || {};
     const p = presenceMap[uid] || {};
     const online = Boolean(p.online);
-    const name = u.name || (u.email ? u.email.split('@')[0] : '') || (u.isGuest ? makeGuestDisplayName(uid) : '');
+    const isGuest = Boolean(u.isGuest);
+    // Avoid cluttering the directory with stale offline anonymous guest accounts
+    if (isGuest && !online) return;
+    const name = u.name || (u.email ? u.email.split('@')[0] : '') || (isGuest ? makeGuestDisplayName(uid) : '');
     if (!name && !u.email) return;
     result.push({
       uid,
@@ -2353,7 +2313,7 @@ function getLivePeopleList() {
       photoURL: u.photoURL || '',
       online,
       lastSeen: p.lastSeen || 0,
-      isGuest: Boolean(u.isGuest)
+      isGuest
     });
   });
 
@@ -2366,8 +2326,7 @@ function getLivePeopleList() {
 
 function updateOnlineBadge() {
   if (!onlineCountBadge) return;
-  const list = getLivePeopleList();
-  const count = list.filter((p) => p.online && !p.isDemo).length;
+  const count = getLivePeopleList().filter((p) => p.online).length;
   if (count > 0) {
     onlineCountBadge.textContent = count > 9 ? '9+' : String(count);
     onlineCountBadge.classList.add('show');
@@ -2382,13 +2341,13 @@ function updateOnlineBadge() {
 function renderPeopleList() {
   const list = getLivePeopleList();
   peopleList.innerHTML = '';
-  const liveCount = list.filter((p) => p.online && !p.isDemo).length;
-  peopleSub.textContent = isGuestMode
-    ? (liveCount ? `${liveCount} live guest tab${liveCount === 1 ? '' : 's'} connected` : 'Open another tab to chat live or pick a contact')
-    : (liveCount ? `${liveCount} online right now` : 'Tap anyone to start a live chat');
+  const liveCount = list.filter((p) => p.online).length;
+  peopleSub.textContent = liveCount
+    ? `${liveCount} online right now`
+    : 'Tap anyone to start a live chat';
 
   if (!list.length) {
-    peopleList.innerHTML = '<div class="people-empty">No other users found yet. Share the app link or join the Global Lounge to chat live!</div>';
+    peopleList.innerHTML = '<div class="people-empty">No other users online yet. Join the Global Lounge to chat live as soon as someone arrives!</div>';
     return;
   }
 
@@ -2418,17 +2377,12 @@ function renderPeopleList() {
       b.className = 'ai-badge';
       b.textContent = 'Guest';
       nameRow.appendChild(b);
-    } else if (p.isDemo) {
-      const b = document.createElement('span');
-      b.className = 'ai-badge';
-      b.textContent = 'Demo';
-      nameRow.appendChild(b);
     }
 
     const status = document.createElement('div');
     status.className = 'people-status' + (p.online ? ' online' : '');
     status.textContent = p.online
-      ? (p.isDemo ? 'Demo contact • Online' : 'Online • Tap to chat')
+      ? 'Online • Tap to chat'
       : (p.email || 'Offline');
 
     meta.appendChild(nameRow);
@@ -2438,9 +2392,6 @@ function renderPeopleList() {
 
     btn.addEventListener('click', () => {
       peopleModal.classList.remove('show');
-      if (isGuestMode && !p.isDemo) {
-        ensureGuestConversationEntry(p);
-      }
       openChat(p);
     });
 
@@ -2457,627 +2408,72 @@ peopleModal.addEventListener('click', (e) => {
   if (e.target === peopleModal) peopleModal.classList.remove('show');
 });
 
-// ---------------- Cross-Tab Real-Time Guest Fallback (BroadcastChannel) ----------------
-function getTabGuestUid() {
-  if (!activeTabGuestUid) {
-    try {
-      const stored = sessionStorage.getItem('crazy_chat_tab_guest_uid');
-      if (stored) {
-        activeTabGuestUid = stored;
-      } else {
-        activeTabGuestUid = 'guest_tab_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
-        sessionStorage.setItem('crazy_chat_tab_guest_uid', activeTabGuestUid);
-      }
-    } catch (_) {
-      activeTabGuestUid = 'guest_tab_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
-    }
-  }
-  return activeTabGuestUid;
-}
-
-function buildGuestSeed(myUid) {
-  const now = Date.now();
-  const min = 60 * 1000;
-  const hour = 60 * min;
-  const day = 24 * hour;
-
-  const aiChatId = chatIdFor(myUid, AI_UID);
-  const maya = DEMO_PEERS.guest_peer_maya;
-  const alex = DEMO_PEERS.guest_peer_alex;
-  const mayaChatId = chatIdFor(myUid, maya.uid);
-  const alexChatId = chatIdFor(myUid, alex.uid);
-
-  const messages = {
-    [LOUNGE_UID]: [
-      {
-        id: 'guest_seed_lounge_1',
-        senderId: 'guest_system_host',
-        senderName: 'Global Lounge',
-        type: 'text',
-        text: 'Welcome to the Global Lounge! Open Crazy Chat in another tab as Guest to chat, see typing indicators, and sync messages in real time.',
-        timestamp: now - 5 * min
-      }
-    ],
-    [aiChatId]: [
-      {
-        id: 'guest_seed_ai_1',
-        senderId: AI_UID,
-        senderName: AI_PROFILE.name,
-        type: 'text',
-        text: "Welcome to Crazy Chat! You're in Guest Mode.\n\nTry asking me anything, attaching a photo or document, recording a voice note, or typing /imagine followed by a prompt.",
-        timestamp: now - 2 * min
-      }
-    ],
-    [mayaChatId]: [
-      {
-        id: 'guest_seed_maya_1',
-        senderId: maya.uid,
-        senderName: maya.name,
-        type: 'text',
-        text: 'Hey! Welcome to the Crazy Chat demo 👋',
-        timestamp: now - 42 * min
-      },
-      {
-        id: 'guest_seed_maya_2',
-        senderId: maya.uid,
-        senderName: maya.name,
-        type: 'text',
-        text: 'Tap any message to reply, copy, or delete — or hop into Global Lounge to message live across tabs!',
-        timestamp: now - 41 * min
-      },
-      {
-        id: 'guest_seed_maya_3',
-        senderId: myUid,
-        senderName: currentUser ? currentUser.name : 'Guest',
-        type: 'text',
-        replyTo: 'Hey! Welcome to the Crazy Chat demo 👋',
-        text: 'Thanks Maya! Testing out real-time guest mode now.',
-        timestamp: now - 18 * min
-      }
-    ],
-    [alexChatId]: [
-      {
-        id: 'guest_seed_alex_1',
-        senderId: alex.uid,
-        senderName: alex.name,
-        type: 'text',
-        text: 'Resize the window or tap between threads to preview the responsive desktop layout.',
-        timestamp: now - day - 2 * hour
-      }
-    ]
-  };
-
-  const convos = [
-    {
-      convoId: LOUNGE_UID,
-      otherUid: LOUNGE_UID,
-      otherName: LOUNGE_PROFILE.name,
-      isLounge: true,
-      lastMessage: 'Welcome to the Global Lounge! Open another tab to chat live.',
-      lastTs: now - 5 * min
-    },
-    {
-      convoId: aiChatId,
-      otherUid: AI_UID,
-      otherName: AI_PROFILE.name,
-      otherEmail: AI_PROFILE.email,
-      isAi: true,
-      lastMessage: "Welcome to Crazy Chat! You're in Guest Mode.",
-      lastTs: now - 2 * min
-    },
-    {
-      convoId: mayaChatId,
-      otherUid: maya.uid,
-      otherName: maya.name,
-      otherEmail: maya.email,
-      isDemo: true,
-      lastMessage: 'Thanks Maya! Testing out real-time guest mode now.',
-      lastTs: now - 18 * min
-    },
-    {
-      convoId: alexChatId,
-      otherUid: alex.uid,
-      otherName: alex.name,
-      otherEmail: alex.email,
-      isDemo: true,
-      lastMessage: 'Resize the window or tap between threads to preview the responsive desktop layout.',
-      lastTs: now - day - 2 * hour
-    }
-  ];
-
-  return { convos, messages };
-}
-
-function readSharedGuestStore() {
-  try {
-    const raw = localStorage.getItem(GUEST_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && parsed.messages && typeof parsed.messages === 'object') return parsed;
-  } catch (_) {}
-  return null;
-}
-
-function writeSharedGuestStore() {
-  if (!isGuestMode) return;
-  try {
-    const shared = readSharedGuestStore() || { messages: {}, peers: {} };
-    shared.messages = { ...(shared.messages || {}), ...guestMessages };
-    // Ensure deletions in the active room are reflected
-    Object.keys(guestMessages).forEach((cid) => {
-      shared.messages[cid] = guestMessages[cid];
-    });
-    localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(shared));
-  } catch (_) {
-    // Ignore quota errors (e.g. large media attachments); BroadcastChannel still syncs live.
-  }
-}
-
-function saveGuestSessionFlag(active) {
-  try {
-    if (active) {
-      sessionStorage.setItem('crazy_chat_guest_fallback_active', '1');
-    } else {
-      sessionStorage.removeItem('crazy_chat_guest_fallback_active');
-    }
-  } catch (_) {}
-}
-
-function hasGuestSessionFlag() {
-  try {
-    return sessionStorage.getItem('crazy_chat_guest_fallback_active') === '1';
-  } catch (_) {
-    return false;
-  }
-}
-
-function clearGuestTimers() {
-  guestReplyTimers.forEach((id) => clearTimeout(id));
-  guestReplyTimers = [];
-  if (guestHeartbeatTimer) { clearInterval(guestHeartbeatTimer); guestHeartbeatTimer = null; }
-  if (guestTypingExpiryTimer) { clearInterval(guestTypingExpiryTimer); guestTypingExpiryTimer = null; }
-}
-
-function postGuestChannel(payload) {
-  if (!guestChannel) return;
-  try {
-    guestChannel.postMessage(payload);
-  } catch (_) {}
-}
-
-function broadcastGuestTyping(chatId, isTyping) {
-  if (!isGuestMode || !currentUser || !chatId) return;
-  postGuestChannel({
-    type: 'typing',
-    chatId,
-    uid: currentUser.uid,
-    name: currentUser.name,
-    active: Boolean(isTyping),
-    ts: Date.now()
-  });
-}
-
-function ensureGuestConversationEntry(peer) {
-  if (!peer || !currentUser) return null;
-  const convoId = chatIdFor(currentUser.uid, peer.uid);
-  let entry = guestConversations.find((c) => c.convoId === convoId);
-  if (!entry) {
-    entry = {
-      convoId,
-      otherUid: peer.uid,
-      otherName: peer.name,
-      otherEmail: peer.email || '',
-      ...(peer.isGuest ? { isGuest: true } : {}),
-      ...(peer.isDemo ? { isDemo: true } : {}),
-      ...(peer.isLounge ? { isLounge: true } : {}),
-      ...(peer.uid === AI_UID ? { isAi: true } : {}),
-      lastMessage: 'Say hi!',
-      lastTs: Date.now()
-    };
-    guestConversations.push(entry);
-    renderGuestConversations();
-  }
-  return entry;
-}
-
-function formatMessagePreview(m) {
-  if (!m) return 'Say hi!';
-  if (m.type === 'image') return m.text || 'Photo';
-  if (m.type === 'document') return m.text || ('Document: ' + (m.fileName || 'file'));
-  if (m.type === 'audio') return 'Voice message';
-  return m.text || 'Say hi!';
-}
-
-function syncGuestConvoPreview(chatId) {
-  const list = guestMessages[chatId] || [];
-  const last = list.length ? list[list.length - 1] : null;
-  const entry = guestConversations.find((c) => c.convoId === chatId);
-  if (entry) {
-    const prefix = (chatId === LOUNGE_UID && last && last.senderName && last.senderId !== 'guest_system_host')
-      ? `${last.senderName}: `
-      : '';
-    entry.lastMessage = last ? (prefix + formatMessagePreview(last)) : 'No messages yet';
-    entry.lastTs = last ? (last.timestamp || Date.now()) : entry.lastTs;
-  }
-  renderGuestConversations();
-  writeSharedGuestStore();
-}
-
-function renderGuestConversations() {
-  const sorted = [...guestConversations].sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0));
-  renderConversations(sorted);
-}
-
-function handleGuestChannelEvent(ev) {
-  const data = ev && ev.data;
-  if (!data || !isGuestMode || !currentUser) return;
-  if (data.uid === currentUser.uid && data.type !== 'msg_sync') return;
-
-  if (data.type === 'hello' || data.type === 'heartbeat') {
-    guestPeersMap[data.uid] = {
-      uid: data.uid,
-      name: data.name || 'Guest',
-      email: '',
-      photoURL: '',
-      online: true,
-      isGuest: true,
-      lastSeen: Date.now()
-    };
-    usersMap[data.uid] = guestPeersMap[data.uid];
-    if (data.type === 'hello') {
-      postGuestChannel({ type: 'heartbeat', uid: currentUser.uid, name: currentUser.name, ts: Date.now() });
-    }
-    updateOnlineBadge();
-    renderGuestConversations();
-    if (activePeer && activePeer.uid === data.uid) {
-      peerBaseSubText = 'Live guest • Online';
-      peerBaseSubOnline = true;
-      chatPresenceDot.classList.add('show');
-      updateChatHeaderSubtitle();
-    }
-  } else if (data.type === 'bye') {
-    delete guestPeersMap[data.uid];
-    updateOnlineBadge();
-    renderGuestConversations();
-    if (activePeer && activePeer.uid === data.uid) {
-      peerBaseSubText = 'Offline';
-      peerBaseSubOnline = false;
-      chatPresenceDot.classList.remove('show');
-      updateChatHeaderSubtitle();
-    }
-  } else if (data.type === 'msg' && data.chatId && data.message) {
-    const involvesMe = data.chatId === LOUNGE_UID || data.toUid === currentUser.uid;
-    if (!involvesMe) return;
-
-    if (!guestMessages[data.chatId]) guestMessages[data.chatId] = [];
-    if (!guestMessages[data.chatId].some((m) => m.id === data.message.id)) {
-      guestMessages[data.chatId].push(data.message);
-      guestMessages[data.chatId].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-    }
-
-    if (data.chatId !== LOUNGE_UID && data.fromPeer) {
-      usersMap[data.fromPeer.uid] = { ...data.fromPeer, online: true, isGuest: true };
-      ensureGuestConversationEntry({ ...data.fromPeer, isGuest: true });
-    }
-    syncGuestConvoPreview(data.chatId);
-    if (activeChatId === data.chatId) {
-      activeMessages = [...guestMessages[data.chatId]];
-      renderMessages();
-    }
-  } else if (data.type === 'delete' && data.chatId && data.msgId) {
-    if (!guestMessages[data.chatId]) return;
-    guestMessages[data.chatId] = guestMessages[data.chatId].filter((m) => m.id !== data.msgId);
-    syncGuestConvoPreview(data.chatId);
-    if (activeChatId === data.chatId) {
-      activeMessages = [...guestMessages[data.chatId]];
-      renderMessages();
-    }
-  } else if (data.type === 'typing' && data.chatId) {
-    if (!guestTypingMap[data.chatId]) guestTypingMap[data.chatId] = {};
-    if (data.active) {
-      guestTypingMap[data.chatId][data.uid] = { name: data.name || 'Guest', ts: Date.now() };
-    } else {
-      delete guestTypingMap[data.chatId][data.uid];
-    }
-    if (activeChatId === data.chatId) {
-      peerTypingMap = { ...guestTypingMap[data.chatId] };
-      updateChatHeaderSubtitle();
-    }
-  }
-}
-
-function handleGuestStorageEvent(e) {
-  if (!isGuestMode || e.key !== GUEST_STORAGE_KEY || !e.newValue) return;
-  try {
-    const shared = JSON.parse(e.newValue);
-    if (!shared || !shared.messages) return;
-    if (shared.messages[LOUNGE_UID]) {
-      guestMessages[LOUNGE_UID] = shared.messages[LOUNGE_UID];
-      syncGuestConvoPreview(LOUNGE_UID);
-      if (activeChatId === LOUNGE_UID) {
-        activeMessages = [...guestMessages[LOUNGE_UID]];
-        renderMessages();
-      }
-    }
-  } catch (_) {}
-}
-
-function scheduleDemoReply(peer, chatId, sentPayload) {
-  if (!isGuestMode || !peer || !peer.isDemo) return;
-  const textReplies = [
-    "Got it! Open a second tab in Guest Mode to try live cross-tab Global Lounge & DMs too.",
-    "Snappy! Try typing indicators, replies, attachments, or CrazyChatAI.",
-    "Looks clean on this theme! Sign in anytime for live multi-device chats & calls."
-  ];
-  let replyText;
-  if (sentPayload.type === 'image') {
-    replyText = 'Nice photo! Image compression and inline previews are working.';
-  } else if (sentPayload.type === 'document') {
-    replyText = `Received "${sentPayload.fileName || 'your document'}" in this demo chat.`;
-  } else if (sentPayload.type === 'audio') {
-    replyText = 'Heard your voice note! Tap any bubble to save or delete it.';
-  } else {
-    replyText = textReplies[guestReplyCounter % textReplies.length];
-    guestReplyCounter += 1;
-  }
-
-  // Simulate typing indicator before replying
-  if (!guestTypingMap[chatId]) guestTypingMap[chatId] = {};
-  guestTypingMap[chatId][peer.uid] = { name: peer.name, ts: Date.now() };
-  if (activeChatId === chatId) {
-    peerTypingMap = { ...guestTypingMap[chatId] };
-    updateChatHeaderSubtitle();
-  }
-
-  const timerId = setTimeout(() => {
-    guestReplyTimers = guestReplyTimers.filter((id) => id !== timerId);
-    if (!isGuestMode) return;
-    if (guestTypingMap[chatId]) delete guestTypingMap[chatId][peer.uid];
-    if (activeChatId === chatId) {
-      peerTypingMap = { ...(guestTypingMap[chatId] || {}) };
-      updateChatHeaderSubtitle();
-    }
-    const replyMsg = {
-      id: 'guest_reply_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      senderId: peer.uid,
-      senderUid: peer.uid,
-      senderName: peer.name,
-      from: peer.uid,
-      type: 'text',
-      text: replyText,
-      timestamp: Date.now()
-    };
-    if (!guestMessages[chatId]) guestMessages[chatId] = [];
-    guestMessages[chatId].push(replyMsg);
-    syncGuestConvoPreview(chatId);
-    if (activeChatId === chatId) {
-      activeMessages = [...guestMessages[chatId]];
-      renderMessages();
-    }
-  }, 1100);
-
-  guestReplyTimers.push(timerId);
-}
-
-function enterLocalGuestMode(reasonMessage) {
-  cleanupFirebaseListeners();
-  clearGuestTimers();
-
-  const myUid = getTabGuestUid();
-  const myName = makeGuestDisplayName(myUid);
-
-  currentUser = {
-    uid: myUid,
-    name: myName,
-    email: '',
-    photoURL: '',
-    isGuest: true
-  };
-
-  isGuestMode = true;
-  isFirebaseGuest = false;
-  guestPeersMap = {};
-  guestTypingMap = {};
-
-  const seed = buildGuestSeed(myUid);
-  const shared = readSharedGuestStore();
-  guestMessages = seed.messages;
-  if (shared && shared.messages && Array.isArray(shared.messages[LOUNGE_UID]) && shared.messages[LOUNGE_UID].length) {
-    guestMessages[LOUNGE_UID] = shared.messages[LOUNGE_UID];
-  }
-  if (shared && shared.messages) {
-    Object.entries(shared.messages).forEach(([cid, list]) => {
-      if (Array.isArray(list) && (cid.includes(myUid) || cid === LOUNGE_UID)) {
-        guestMessages[cid] = list;
-      }
-    });
-  }
-  guestConversations = seed.convos;
-  // Sync lounge preview from merged store
-  const loungeList = guestMessages[LOUNGE_UID] || [];
-  if (loungeList.length) {
-    const last = loungeList[loungeList.length - 1];
-    const loungeConvo = guestConversations.find((c) => c.convoId === LOUNGE_UID);
-    if (loungeConvo) {
-      const prefix = (last.senderName && last.senderId !== 'guest_system_host') ? `${last.senderName}: ` : '';
-      loungeConvo.lastMessage = prefix + formatMessagePreview(last);
-      loungeConvo.lastTs = last.timestamp || loungeConvo.lastTs;
-    }
-  }
-
-  usersMap = {
-    [AI_UID]: AI_PROFILE,
-    [LOUNGE_UID]: LOUNGE_PROFILE,
-    ...DEMO_PEERS
-  };
-
-  if (typeof BroadcastChannel !== 'undefined') {
-    if (guestChannel) { try { guestChannel.close(); } catch (_) {} }
-    guestChannel = new BroadcastChannel(GUEST_CHANNEL_NAME);
-    guestChannel.onmessage = handleGuestChannelEvent;
-    postGuestChannel({ type: 'hello', uid: myUid, name: myName, ts: Date.now() });
-    guestHeartbeatTimer = setInterval(() => {
-      if (!isGuestMode) return;
-      postGuestChannel({ type: 'heartbeat', uid: myUid, name: myName, ts: Date.now() });
-      const now = Date.now();
-      let changed = false;
-      Object.keys(guestPeersMap).forEach((uid) => {
-        if (now - (guestPeersMap[uid].lastSeen || 0) > 12000) {
-          delete guestPeersMap[uid];
-          changed = true;
-        }
-      });
-      if (changed) {
-        updateOnlineBadge();
-        renderGuestConversations();
-      }
-    }, 4000);
-  }
-
-  window.addEventListener('storage', handleGuestStorageEvent);
-  guestTypingExpiryTimer = setInterval(() => {
-    if (!isGuestMode || !activeChatId) return;
-    peerTypingMap = { ...(guestTypingMap[activeChatId] || {}) };
-    updateChatHeaderSubtitle();
-  }, 2000);
-
-  renderAvatar(meAvatar, currentUser);
-  meName.textContent = myName;
-  signoutBtn.title = 'Exit guest mode';
-  signoutBtn.setAttribute('aria-label', 'Exit guest mode');
-  peerEmailInput.placeholder = 'Demo email or ai@crazy-chat.com';
-  guestBanner.classList.remove('live');
-  guestBanner.classList.add('show');
-  guestBannerText.textContent = `Guest · ${myName} · Live across tabs`;
-  signinError.textContent = '';
-
-  activeChatId = null;
-  activePeer = null;
-  activeMessages = [];
-  replyingTo = null;
-  replyBar.classList.remove('show');
-
-  signinScreen.style.display = 'none';
-  chatScreen.style.display = 'none';
-  listScreen.style.display = 'flex';
-  appEl.classList.add('authed');
-  appEl.classList.remove('chat-open');
-
-  saveGuestSessionFlag(true);
-  writeSharedGuestStore();
-  renderGuestConversations();
-  updateOnlineBadge();
-  if (reasonMessage) showToast(reasonMessage);
-}
-
-function exitLocalGuestMode(showSignIn = true) {
-  if (guestChannel && currentUser) {
-    postGuestChannel({ type: 'bye', uid: currentUser.uid });
-    try { guestChannel.close(); } catch (_) {}
-    guestChannel = null;
-  }
-  window.removeEventListener('storage', handleGuestStorageEvent);
-  clearGuestTimers();
-  saveGuestSessionFlag(false);
-  isGuestMode = false;
-  guestConversations = [];
-  guestMessages = {};
-  guestPeersMap = {};
-  guestTypingMap = {};
-  currentUser = null;
-  activeChatId = null;
-  activePeer = null;
-  activeMessages = [];
-  replyingTo = null;
-  replyBar.classList.remove('show');
-  peopleModal.classList.remove('show');
-  guestBanner.classList.remove('show', 'live');
-  signoutBtn.title = 'Sign out';
-  signoutBtn.setAttribute('aria-label', 'Sign out');
-  peerEmailInput.placeholder = 'New chat by email…';
-  chatPresenceDot.classList.remove('show');
-  chatLoader.classList.remove('show');
-  updateOnlineBadge();
-  if (showSignIn) {
-    appEl.classList.remove('authed', 'chat-open');
-    signinScreen.style.display = 'flex';
-    listScreen.style.display = 'none';
-    chatScreen.style.display = 'none';
-  }
-}
-
-window.addEventListener('beforeunload', () => {
-  if (isGuestMode && guestChannel && currentUser) {
-    postGuestChannel({ type: 'bye', uid: currentUser.uid });
-  }
-});
-
-// Try real Firebase Anonymous Auth first so Guest Mode connects to live RTDB,
-// Global Lounge, typing indicators, presence, AI, media, and WebRTC calls.
+// ---------------- Firebase Anonymous Guest Auth & Session ----------------
 guestSigninBtn.addEventListener('click', async () => {
+  if (auth.currentUser) {
+    // Reuse the existing authenticated Firebase session instead of creating a duplicate
+    await enterApp(auth.currentUser);
+    return;
+  }
+
+  signinError.style.color = '#fca5a5';
   signinError.textContent = '';
   const origHtml = guestSigninBtn.innerHTML;
   guestSigninBtn.disabled = true;
-  guestSigninBtn.textContent = 'Connecting live…';
+  guestSigninBtn.textContent = 'Signing in as Guest…';
 
   try {
     const cred = await auth.signInAnonymously();
     const guestName = cred.user.displayName || makeGuestDisplayName(cred.user.uid);
+    pendingDisplayName = guestName;
     if (!cred.user.displayName) {
       await cred.user.updateProfile({ displayName: guestName }).catch(() => {});
     }
-    saveGuestSessionFlag(false);
-    await enterApp(cred.user, guestName);
     showToast(`Joined live as ${guestName}`);
   } catch (err) {
-    console.warn('Firebase Anonymous Auth unavailable, falling back to cross-tab guest sync:', err);
-    const needsEnable = err && (err.code === 'auth/operation-not-allowed' || err.code === 'auth/admin-restricted-operation');
-    enterLocalGuestMode(
-      needsEnable
-        ? 'Enable Anonymous Auth in Firebase for multi-device chat. Using live tab sync.'
-        : 'Offline / auth blocked — using live cross-tab Guest Mode.'
-    );
+    pendingDisplayName = null;
+    console.error('Firebase Anonymous Auth error:', err);
+    if (err.code === 'auth/operation-not-allowed' || err.code === 'auth/admin-restricted-operation') {
+      signinError.textContent = 'Enable Anonymous Sign-In in Firebase Console → Authentication → Sign-in method → Anonymous.';
+    } else if (err.code === 'auth/unauthorized-domain') {
+      signinError.textContent = 'Add ' + window.location.hostname + ' to Firebase Console → Authentication → Settings → Authorized domains.';
+    } else {
+      signinError.textContent = `[${err.code || 'error'}] ${err.message}`;
+    }
   } finally {
     guestSigninBtn.disabled = false;
     guestSigninBtn.innerHTML = origHtml;
   }
 });
 
-guestExitBtn.addEventListener('click', async () => {
-  if (isGuestMode) {
-    exitLocalGuestMode(true);
-    return;
-  }
-  await signOutCurrentUser();
-});
-
 async function signOutCurrentUser() {
+  enteredUid = null;
+  pendingDisplayName = null;
   cleanupChatListeners();
-  if (currentUser && !isGuestMode) {
+  if (currentUser) {
     await db.ref('presence/' + currentUser.uid).set({ online: false, lastSeen: Date.now() }).catch(() => {});
   }
   cleanupFirebaseListeners();
   await auth.signOut().catch(() => {});
 }
 
-signoutBtn.addEventListener('click', async () => {
-  if (isGuestMode) {
-    exitLocalGuestMode(true);
-    return;
-  }
-  await signOutCurrentUser();
-});
+guestExitBtn.addEventListener('click', signOutCurrentUser);
+signoutBtn.addEventListener('click', signOutCurrentUser);
 
 async function enterApp(user, overrideName) {
   if (!user) return;
-  if (isGuestMode) {
-    exitLocalGuestMode(false);
+  if (enteredUid === user.uid && listScreen.style.display === 'flex') {
+    return;
   }
+  enteredUid = user.uid;
+
   isFirebaseGuest = Boolean(user.isAnonymous);
   const resolvedName = overrideName
+    || pendingDisplayName
     || user.displayName
     || (isFirebaseGuest ? makeGuestDisplayName(user.uid) : (user.email ? user.email.split('@')[0] : 'User'));
-  const alreadyEntered = currentUser && currentUser.uid === user.uid && listScreen.style.display === 'flex';
+  pendingDisplayName = null;
+
   currentUser = {
     uid: user.uid,
     name: resolvedName,
@@ -3126,9 +2522,7 @@ async function enterApp(user, overrideName) {
     console.warn('Profile sync warning:', dbErr);
   }
 
-  if (!alreadyEntered) {
-    setupListeners();
-  }
+  setupListeners();
 }
 
 let appLoaderHidden = false;
@@ -3144,15 +2538,7 @@ setTimeout(hideAppLoader, 5000);
 
 auth.onAuthStateChanged(async (user) => {
   if (!user) {
-    if (isGuestMode) {
-      hideAppLoader();
-      return;
-    }
-    if (hasGuestSessionFlag()) {
-      enterLocalGuestMode();
-      hideAppLoader();
-      return;
-    }
+    enteredUid = null;
     isFirebaseGuest = false;
     currentUser = null;
     cleanupFirebaseListeners();
@@ -3172,43 +2558,47 @@ auth.onAuthStateChanged(async (user) => {
 
 // ---------------- Listeners & Conversation List ----------------
 function mergeAndRenderFirebaseConversations() {
+  if (!currentUser) return;
   const aiChatId = chatIdFor(currentUser.uid, AI_UID);
-  const defaultAiEntry = {
-    convoId: aiChatId,
-    otherUid: AI_UID,
-    otherName: 'CrazyChatAI',
-    isAi: true,
-    lastMessage: 'Ask me anything, attach photos/docs, or type /imagine!',
-    lastTs: Date.now() - 60000
-  };
-  const defaultLoungeEntry = loungePreviewEntry || {
-    convoId: LOUNGE_UID,
-    otherUid: LOUNGE_UID,
-    otherName: LOUNGE_PROFILE.name,
-    isLounge: true,
-    lastMessage: 'Chat live with guests & signed-in users',
-    lastTs: Date.now()
-  };
+  const byId = new Map();
 
-  const entries = latestConvoEntries.map((e) => ({ ...e }));
+  latestConvoEntries.forEach((e) => {
+    if (!e || !e.convoId) return;
+    byId.set(e.convoId, { ...e });
+  });
 
-  const hasAi = entries.some((e) => e.isAi || e.otherUid === AI_UID || e.peerUid === AI_UID || e.convoId === aiChatId);
-  if (!hasAi) entries.push(defaultAiEntry);
-
-  const loungeIdx = entries.findIndex((e) => e.isLounge || e.otherUid === LOUNGE_UID || e.convoId === LOUNGE_UID);
-  if (loungeIdx === -1) {
-    entries.push(defaultLoungeEntry);
-  } else if (loungePreviewEntry) {
-    entries[loungeIdx] = { ...entries[loungeIdx], ...loungePreviewEntry };
+  if (!byId.has(aiChatId)) {
+    byId.set(aiChatId, {
+      convoId: aiChatId,
+      otherUid: AI_UID,
+      otherName: 'CrazyChatAI',
+      isAi: true,
+      lastMessage: 'Ask me anything, attach photos/docs, or type /imagine!',
+      lastTs: Date.now() - 60000
+    });
   }
 
+  const existingLounge = byId.get(LOUNGE_UID);
+  if (loungePreviewEntry) {
+    byId.set(LOUNGE_UID, { ...(existingLounge || {}), ...loungePreviewEntry });
+  } else if (!existingLounge) {
+    byId.set(LOUNGE_UID, {
+      convoId: LOUNGE_UID,
+      otherUid: LOUNGE_UID,
+      otherName: LOUNGE_PROFILE.name,
+      isLounge: true,
+      lastMessage: 'Chat live with guests & signed-in users',
+      lastTs: Date.now()
+    });
+  }
+
+  const entries = Array.from(byId.values());
   entries.sort((a, b) => ((b.lastTs || b.timestamp || 0) - (a.lastTs || a.timestamp || 0)));
   renderConversations(entries);
 }
 
 function setupListeners() {
   cleanupFirebaseListeners();
-  const aiChatId = chatIdFor(currentUser.uid, AI_UID);
   latestConvoEntries = [];
   loungePreviewEntry = null;
   mergeAndRenderFirebaseConversations();
@@ -3219,21 +2609,21 @@ function setupListeners() {
     usersMap[AI_UID] = AI_PROFILE;
     usersMap[LOUNGE_UID] = LOUNGE_PROFILE;
     updateOnlineBadge();
-    if (!isGuestMode) mergeAndRenderFirebaseConversations();
+    mergeAndRenderFirebaseConversations();
   }, () => {});
 
   presenceListRef = db.ref('presence');
   presenceListRef.on('value', (snap) => {
     presenceMap = snap.val() || {};
     updateOnlineBadge();
-    if (!isGuestMode) mergeAndRenderFirebaseConversations();
+    mergeAndRenderFirebaseConversations();
   }, () => {});
 
   loungePreviewRef = db.ref('conversations/' + LOUNGE_UID + '/messages').limitToLast(1);
   loungePreviewRef.on('value', (snap) => {
     const val = snap.val();
     if (val) {
-      const [id, m] = Object.entries(val)[0] || [];
+      const [, m] = Object.entries(val)[0] || [];
       if (m) {
         const sender = m.senderName || (usersMap[m.senderId] && usersMap[m.senderId].name) || '';
         const prefix = sender ? `${sender}: ` : '';
@@ -3247,7 +2637,7 @@ function setupListeners() {
         };
       }
     }
-    if (!isGuestMode) mergeAndRenderFirebaseConversations();
+    mergeAndRenderFirebaseConversations();
   }, () => {});
 
   userChatsRef = db.ref('userConversations/' + currentUser.uid);
@@ -3274,18 +2664,14 @@ function renderConversations(list) {
     return;
   }
 
-  const now = Date.now();
   list.forEach((item) => {
     const isLoungeChat = Boolean(item.isLounge) || item.otherUid === LOUNGE_UID || item.convoId === LOUNGE_UID;
     const isAiChat = !isLoungeChat && (Boolean(item.isAi) || item.otherUid === AI_UID || item.peerUid === AI_UID || (item.convoId && item.convoId.startsWith('ai_chat_')));
     const peerUid = isLoungeChat ? LOUNGE_UID : (isAiChat ? AI_UID : (item.otherUid || item.peerUid || ''));
     const cachedPeer = usersMap[peerUid] || {};
-    const liveGuestPeer = guestPeersMap[peerUid];
     const isOnline = isLoungeChat || isAiChat
       ? true
-      : (isGuestMode
-          ? (Boolean(cachedPeer.isDemo && cachedPeer.online) || Boolean(liveGuestPeer && (now - (liveGuestPeer.lastSeen || 0) < 12000)))
-          : Boolean(presenceMap[peerUid] && presenceMap[peerUid].online));
+      : Boolean(presenceMap[peerUid] && presenceMap[peerUid].online);
 
     const peer = isLoungeChat
       ? LOUNGE_PROFILE
@@ -3297,8 +2683,7 @@ function renderConversations(list) {
               email: item.otherEmail || item.peerEmail || cachedPeer.email || '',
               photoURL: item.otherPhoto || item.peerPhoto || cachedPeer.photoURL || '',
               online: isOnline,
-              ...(item.isGuest || cachedPeer.isGuest ? { isGuest: true } : {}),
-              ...(item.isDemo || cachedPeer.isDemo ? { isDemo: true } : {})
+              ...(item.isGuest || cachedPeer.isGuest ? { isGuest: true } : {})
             });
 
     const row = document.createElement('div');
@@ -3340,11 +2725,6 @@ function renderConversations(list) {
       const badge = document.createElement('span');
       badge.className = 'ai-badge';
       badge.textContent = 'Guest';
-      nameEl.appendChild(badge);
-    } else if (peer.isDemo) {
-      const badge = document.createElement('span');
-      badge.className = 'ai-badge';
-      badge.textContent = 'Demo';
       nameEl.appendChild(badge);
     }
 
@@ -3389,17 +2769,6 @@ newChatForm.addEventListener('submit', async (e) => {
     return;
   }
 
-  if (isGuestMode) {
-    const demoMatch = Object.values(DEMO_PEERS).find((p) => p.email.toLowerCase() === targetEmail);
-    if (demoMatch) {
-      peerEmailInput.value = '';
-      openChat(demoMatch);
-      return;
-    }
-    showToast('Enable Firebase Anonymous Auth or sign in to chat by email.');
-    return;
-  }
-
   try {
     const uidSnap = await db.ref('emailIndex/' + emailKey(targetEmail)).once('value');
     const peerUid = uidSnap.val();
@@ -3440,25 +2809,11 @@ function openChat(peer, existingConvoId) {
     msgInput.placeholder = 'Ask AI, attach photo/PDF, or /imagine…';
     updateChatHeaderSubtitle();
   } else if (isLounge) {
-    peerBaseSubText = isGuestMode ? 'Live room across open tabs' : 'Live room • Guests & users';
+    peerBaseSubText = 'Live room • Guests & users';
     peerBaseSubOnline = true;
     chatPresenceDot.classList.add('show');
     callActions.style.display = 'none';
     msgInput.placeholder = 'Message Global Lounge…';
-    updateChatHeaderSubtitle();
-  } else if (isGuestMode) {
-    callActions.style.display = peer.isDemo ? 'flex' : 'none';
-    msgInput.placeholder = 'Message…';
-    const livePeer = guestPeersMap[peer.uid];
-    const online = peer.isDemo
-      ? Boolean(peer.online)
-      : Boolean(livePeer && (Date.now() - (livePeer.lastSeen || 0) < 12000));
-    peerBaseSubText = peer.isDemo
-      ? (online ? 'Demo contact • Online' : 'Demo contact • Offline')
-      : (online ? 'Live guest • Online' : 'Offline');
-    peerBaseSubOnline = online;
-    chatPresenceDot.classList.toggle('show', online);
-    peerTypingMap = { ...(guestTypingMap[activeChatId] || {}) };
     updateChatHeaderSubtitle();
   } else {
     callActions.style.display = 'flex';
@@ -3492,14 +2847,6 @@ function openChat(peer, existingConvoId) {
   chatScreen.style.display = 'flex';
 
   const targetChatId = activeChatId;
-
-  if (isGuestMode) {
-    chatLoader.classList.remove('show');
-    messagesEl.style.display = 'flex';
-    activeMessages = [...(guestMessages[targetChatId] || [])].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-    renderMessages();
-    return;
-  }
 
   if (!isAi) {
     activeTypingRef = db.ref('typing/' + targetChatId);
@@ -3736,21 +3083,6 @@ menuDelete.addEventListener('click', async () => {
   const targetChatId = activeChatId;
   const targetMsgId = selectedMsg.id;
   msgMenu.classList.remove('show');
-  if (isGuestMode) {
-    const list = guestMessages[targetChatId] || [];
-    guestMessages[targetChatId] = list.filter((m) => m.id !== targetMsgId);
-    activeMessages = [...guestMessages[targetChatId]];
-    renderMessages();
-    syncGuestConvoPreview(targetChatId);
-    postGuestChannel({
-      type: 'delete',
-      chatId: targetChatId,
-      msgId: targetMsgId,
-      uid: currentUser ? currentUser.uid : ''
-    });
-    showToast('Deleted');
-    return;
-  }
   await db.ref(`conversations/${targetChatId}/messages/${targetMsgId}`).remove();
   // Sync sidebar preview to the new latest message if needed
   try {
@@ -3784,9 +3116,6 @@ function clearMyTypingIndicator() {
     myTypingRef.remove().catch(() => {});
     myTypingRef = null;
   }
-  if (isGuestMode && activeChatId) {
-    broadcastGuestTyping(activeChatId, false);
-  }
 }
 
 async function pushMessage(payload, previewText) {
@@ -3810,37 +3139,6 @@ async function pushMessage(payload, previewText) {
     msgObj.replyTo = replyingTo;
     replyingTo = null;
     replyBar.classList.remove('show');
-  }
-
-  if (isGuestMode) {
-    const localMsg = {
-      id: 'guest_' + ts + '_' + Math.random().toString(36).slice(2, 6),
-      ...msgObj
-    };
-    if (!guestMessages[activeChatId]) guestMessages[activeChatId] = [];
-    guestMessages[activeChatId].push(localMsg);
-    activeMessages = [...guestMessages[activeChatId]];
-    renderMessages();
-    syncGuestConvoPreview(activeChatId);
-    if (isLounge || (!isAi && !activePeer.isDemo)) {
-      postGuestChannel({
-        type: 'msg',
-        chatId: activeChatId,
-        toUid: isLounge ? '' : activePeer.uid,
-        fromPeer: {
-          uid: currentUser.uid,
-          name: currentUser.name,
-          email: '',
-          photoURL: '',
-          isGuest: true
-        },
-        message: localMsg
-      });
-    }
-    if (activePeer.isDemo) {
-      scheduleDemoReply(activePeer, activeChatId, msgObj);
-    }
-    return;
   }
 
   try {
@@ -3916,15 +3214,9 @@ msgInput.addEventListener('input', () => {
     return;
   }
 
-  if (isGuestMode) {
-    if (!activePeer.isDemo) {
-      broadcastGuestTyping(activeChatId, true);
-    }
-  } else {
-    myTypingRef = db.ref(`typing/${activeChatId}/${currentUser.uid}`);
-    myTypingRef.set({ name: currentUser.name, ts: Date.now() }).catch(() => {});
-    try { myTypingRef.onDisconnect().remove(); } catch (_) {}
-  }
+  myTypingRef = db.ref(`typing/${activeChatId}/${currentUser.uid}`);
+  myTypingRef.set({ name: currentUser.name, ts: Date.now() }).catch(() => {});
+  try { myTypingRef.onDisconnect().remove(); } catch (_) {}
 
   if (typingStopTimer) clearTimeout(typingStopTimer);
   typingStopTimer = setTimeout(clearMyTypingIndicator, 2500);
@@ -3984,56 +3276,28 @@ async function triggerAiResponse(userText, mediaAttachment) {
   const cleanPrompt = (userText || '').trim() || 'Analyze this attachment.';
 
   let typingRef = null;
-  const startedInGuest = isGuestMode;
   const localTempId = 'ai_temp_' + Date.now();
   const placeholderText = cleanPrompt.toLowerCase().startsWith('/imagine') ? 'Generating image…' : 'Thinking…';
 
-  if (startedInGuest) {
-    if (!guestMessages[targetChatId]) guestMessages[targetChatId] = [];
-    guestMessages[targetChatId].push({
+  try {
+    typingRef = db.ref('conversations/' + targetChatId + '/messages').push({
+      senderId: AI_UID,
+      type: 'text',
+      text: placeholderText,
+      timestamp: Date.now()
+    });
+  } catch (_) {
+    activeMessages.push({
       id: localTempId,
       senderId: AI_UID,
       type: 'text',
       text: placeholderText,
       timestamp: Date.now()
     });
-    if (activeChatId === targetChatId) {
-      activeMessages = [...guestMessages[targetChatId]];
-      renderMessages();
-    }
-  } else {
-    try {
-      typingRef = db.ref('conversations/' + targetChatId + '/messages').push({
-        senderId: AI_UID,
-        type: 'text',
-        text: placeholderText,
-        timestamp: Date.now()
-      });
-    } catch (_) {
-      activeMessages.push({
-        id: localTempId,
-        senderId: AI_UID,
-        type: 'text',
-        text: placeholderText,
-        timestamp: Date.now()
-      });
-      renderMessages();
-    }
+    renderMessages();
   }
 
   const writeAiMessage = async (payload, preview) => {
-    if (startedInGuest) {
-      if (!isGuestMode) return;
-      const list = (guestMessages[targetChatId] || []).filter((m) => m.id !== localTempId);
-      list.push({ id: 'ai_' + Date.now(), ...payload });
-      guestMessages[targetChatId] = list;
-      syncGuestConvoPreview(targetChatId);
-      if (activeChatId === targetChatId) {
-        activeMessages = [...list];
-        renderMessages();
-      }
-      return;
-    }
     if (typingRef) {
       await typingRef.set(payload).catch(() => {});
       await db.ref(`userConversations/${currentUser.uid}/${targetChatId}`).update({
@@ -4194,10 +3458,6 @@ videoCallBtn.addEventListener('click', () => startOutgoingCall(true));
 
 async function startOutgoingCall(withVideo) {
   if (!activePeer || activePeer.uid === AI_UID || activePeer.uid === LOUNGE_UID) return;
-  if (isGuestMode) {
-    showToast('Enable Firebase Anonymous Auth or sign in to make live voice and video calls.');
-    return;
-  }
   try {
     localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
   } catch (err) {

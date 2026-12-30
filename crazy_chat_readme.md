@@ -89,9 +89,9 @@
 
 * \[x\] One-click **Guest / Demo Mode** for quick testing and judging
 
-* \[ \] Live in-chat message translation powered by CrazyChatAI
+* \[x\] Live in-chat message translation powered by CrazyChatAI
 
-* \[ \] Connection-quality diagnostics using `RTCPeerConnection.getStats()`
+* \[x\] Connection-quality diagnostics using `RTCPeerConnection.getStats()`
 
 * \[ \] Offline message queueing with Service Workers and IndexedDB
 

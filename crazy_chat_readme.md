@@ -87,7 +87,7 @@
 
 * \[ \] Client-side End-to-End Encryption (E2EE) using the Web Crypto API (`AES-GCM`)
 
-* \[ \] One-click **Guest / Demo Mode** for quick testing and judging
+* \[x\] One-click **Guest / Demo Mode** for quick testing and judging
 
 * \[ \] Live in-chat message translation powered by CrazyChatAI
 

@@ -2789,9 +2789,9 @@ mark.msg-hl {
             <button id="nasa-iss-share-btn" class="nasa-link-btn" type="button">Share to chat</button>
           </div>
           <div class="iss-map-wrap">
-            <div id="iss-google-map" class="iss-google-map" aria-label="Google Map Tiles API 2D live ISS tracker"></div>
+            <div id="iss-google-map" class="iss-google-map" aria-label="Interactive 2D Earth map showing live ISS position"></div>
             <div id="iss-gmaps-attrib" class="iss-gmaps-attrib" aria-live="polite">
-              <span class="iss-gmaps-brand">Google Maps</span>
+              <span id="iss-gmaps-brand" class="iss-gmaps-brand"></span>
               <span id="iss-gmaps-copyright" class="iss-gmaps-copyright"></span>
             </div>
             <svg id="iss-map" class="iss-map" viewBox="0 0 360 180" aria-label="ISS ground track map">
@@ -2822,7 +2822,7 @@ mark.msg-hl {
           <div class="iss-map-bar">
             <div class="iss-map-btns">
               <button id="iss-follow-btn" class="iss-ctrl-btn active" type="button" style="display:none;">Follow ISS</button>
-              <button id="iss-layer-btn" class="iss-ctrl-btn" type="button" style="display:none;">Satellite</button>
+              <button id="iss-layer-btn" class="iss-ctrl-btn" type="button" style="display:none;">Dark Map</button>
             </div>
             <a id="iss-open-gmaps" class="iss-gmaps-link" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
           </div>
@@ -3022,6 +3022,7 @@ const nasaSearchResults = document.getElementById('nasa-search-results');
 const nasaIssShareBtn = document.getElementById('nasa-iss-share-btn');
 const issGoogleMapEl = document.getElementById('iss-google-map');
 const issGmapsAttribEl = document.getElementById('iss-gmaps-attrib');
+const issGmapsBrandEl = document.getElementById('iss-gmaps-brand');
 const issGmapsCopyrightEl = document.getElementById('iss-gmaps-copyright');
 const issSvgMapEl = document.getElementById('iss-map');
 const issFollowBtn = document.getElementById('iss-follow-btn');
@@ -5817,10 +5818,26 @@ function latLonToSvg(lat, lon) {
   return { x: Math.max(4, Math.min(356, x)), y: Math.max(4, Math.min(176, y)) };
 }
 
-// ---------------- Google Map Tiles API (2D Tiles) via Leaflet ----------------
+// ---------------- 2D Earth Map (Free Esri Satellite/Dark + Optional Google Map Tiles API) ----------------
 const LEAFLET_CSS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
 const LEAFLET_JS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
 const TILE_SESSION_CACHE_KEY = 'crazy_chat_gmap_tile_sessions_v1';
+
+const FREE_TILE_LAYERS = {
+  hybrid: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    brand: 'Esri',
+    copyright: 'Imagery © Esri, Maxar, Earthstar Geographics',
+    options: { minZoom: 0, maxZoom: 18, noWrap: false }
+  },
+  roadmap: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    overlayUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+    brand: 'Esri',
+    copyright: 'Esri, HERE, Garmin, © OpenStreetMap',
+    options: { minZoom: 0, maxZoom: 16, noWrap: false }
+  }
+};
 
 const DARK_GMAPS_STYLE = [
   { elementType: 'geometry', stylers: [{ color: '#131926' }] },
@@ -5850,10 +5867,19 @@ let issGmapLoadSeq = 0;
 let issGmapLoading = false;
 let issAttribTimer = null;
 let issFollowEnabled = true;
-let issMapType = 'roadmap'; // 'roadmap' | 'hybrid'
+let issMapType = 'hybrid'; // 'hybrid' (Satellite Earth) | 'roadmap' (Dark Map)
+let issMapProvider = 'none'; // 'none' | 'free' | 'google'
 
 function getActiveGoogleMapsKey() {
   return (GOOGLE_MAPS_API_KEY || googleMapsApiKey || '').trim();
+}
+
+function setMapAttribution(brand, copyright) {
+  if (issGmapsBrandEl) issGmapsBrandEl.textContent = brand || '';
+  if (issGmapsCopyrightEl) {
+    issGmapsCopyrightEl.textContent = copyright || '';
+    issGmapsCopyrightEl.title = copyright || '';
+  }
 }
 
 function hashTileCacheKey(key, mode) {
@@ -5965,21 +5991,11 @@ function resetIssGoogleMap(clearCache = false) {
   issGmapActiveSession = '';
   issGmapAuthFailed = false;
   issGmapFailedKey = '';
+  issMapProvider = 'none';
   issGoogleMapEl.innerHTML = '';
-  if (issGmapsCopyrightEl) issGmapsCopyrightEl.textContent = '';
+  setMapAttribution('', '');
   setGoogleMapVisible(false);
-  updateGmapsFallbackPrompt();
-}
-
-function updateGmapsFallbackPrompt() {
-  const key = getActiveGoogleMapsKey();
-  if (!key) {
-    showGmapsNote('Add a Google Map Tiles API key (billing enabled) for the interactive 2D map.', false, true);
-  } else if (issGmapAuthFailed && issGmapFailedKey === key) {
-    showGmapsNote('Google Map Tiles API key rejected, billing disabled, or API not enabled. Showing fallback map.', true, true);
-  } else {
-    hideGmapsNote();
-  }
+  hideGmapsNote();
 }
 
 function ensureLeafletLoaded() {
@@ -6055,7 +6071,7 @@ function wrapLng(lng) {
 }
 
 async function fetchViewportAttribution(key, session) {
-  if (!issGmap || !issGmapsCopyrightEl || issGmapActiveSession !== session) return;
+  if (!issGmap || issMapProvider !== 'google' || !issGmapsCopyrightEl || issGmapActiveSession !== session) return;
   try {
     const bounds = issGmap.getBounds();
     const zoom = Math.max(0, Math.min(22, Math.round(issGmap.getZoom())));
@@ -6073,7 +6089,7 @@ async function fetchViewportAttribution(key, session) {
     const res = await fetch(url);
     if (!res.ok) return;
     const data = await res.json();
-    if (issGmapActiveSession === session && issGmapsCopyrightEl && typeof data.copyright === 'string') {
+    if (issMapProvider === 'google' && issGmapActiveSession === session && issGmapsCopyrightEl && typeof data.copyright === 'string') {
       issGmapsCopyrightEl.textContent = data.copyright;
       issGmapsCopyrightEl.title = data.copyright;
     }
@@ -6082,6 +6098,7 @@ async function fetchViewportAttribution(key, session) {
 
 function scheduleViewportAttribution() {
   if (issAttribTimer) clearTimeout(issAttribTimer);
+  if (issMapProvider !== 'google') return;
   const key = issGmapLoadedKey;
   const session = issGmapActiveSession;
   if (!key || !session || !issGmap) return;
@@ -6091,6 +6108,30 @@ function scheduleViewportAttribution() {
   }, 450);
 }
 
+function attachFreeTileLayer(mode) {
+  if (!issGmap || !window.L) return;
+  if (issAttribTimer) { clearTimeout(issAttribTimer); issAttribTimer = null; }
+  if (issGmapTileLayer) {
+    issGmap.removeLayer(issGmapTileLayer);
+    issGmapTileLayer = null;
+  }
+
+  const cfg = FREE_TILE_LAYERS[mode] || FREE_TILE_LAYERS.hybrid;
+  issMapProvider = 'free';
+  issGmapActiveSession = '';
+  issGmapLoadedKey = '';
+  issLayerBtn.textContent = mode === 'roadmap' ? 'Satellite' : 'Dark Map';
+  setMapAttribution(cfg.brand, cfg.copyright);
+
+  const layers = [L.tileLayer(cfg.url, cfg.options)];
+  if (cfg.overlayUrl) {
+    layers.push(L.tileLayer(cfg.overlayUrl, cfg.options));
+  }
+  const layer = layers.length > 1 ? L.layerGroup(layers) : layers[0];
+  layer.addTo(issGmap);
+  issGmapTileLayer = layer;
+}
+
 function attachGoogleTileLayer(key, mode, sessionInfo) {
   if (!issGmap || !window.L) return;
   if (issGmapTileLayer) {
@@ -6098,9 +6139,11 @@ function attachGoogleTileLayer(key, mode, sessionInfo) {
     issGmapTileLayer = null;
   }
 
+  issMapProvider = 'google';
   issGmapLoadedKey = key;
   issGmapActiveSession = sessionInfo.session;
   issLayerBtn.textContent = mode === 'roadmap' ? 'Satellite' : 'Dark Map';
+  setMapAttribution('Google Maps', '');
 
   const tileUrl = `https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(sessionInfo.session)}&key=${encodeURIComponent(key)}`;
   let loadedAnyTile = false;
@@ -6125,8 +6168,8 @@ function attachGoogleTileLayer(key, mode, sessionInfo) {
       clearCachedTileSessions(key);
       issGmapAuthFailed = true;
       issGmapFailedKey = key;
-      setGoogleMapVisible(false);
-      showGmapsNote('Google Map Tiles failed to load (check API key, billing & HTTP referrer). Showing fallback map.', true, true);
+      attachFreeTileLayer(mode);
+      showGmapsNote('Google Map Tiles failed (check key, billing & referrer). Using free 2D Earth map.', true, true);
     }
   });
 
@@ -6140,7 +6183,7 @@ function ensureIssLeafletMap() {
   const startCenter = issLatest ? [issLatest.lat, issLatest.lon] : [20, 0];
   issGmap = L.map(issGoogleMapEl, {
     center: startCenter,
-    zoom: 3,
+    zoom: 2,
     minZoom: 1,
     maxZoom: 18,
     zoomControl: true,
@@ -6152,7 +6195,7 @@ function ensureIssLeafletMap() {
     radius: 13,
     stroke: false,
     fillColor: '#22c55e',
-    fillOpacity: 0.26,
+    fillOpacity: 0.28,
     interactive: false
   }).addTo(issGmap);
 
@@ -6179,21 +6222,18 @@ async function ensureGoogleMapsLoaded(forceMode) {
   const key = getActiveGoogleMapsKey();
   const mode = forceMode || issMapType;
 
-  if (!key) {
-    setGoogleMapVisible(false);
-    updateGmapsFallbackPrompt();
-    return;
-  }
-  if (issGmapAuthFailed && issGmapFailedKey === key && !forceMode) {
-    setGoogleMapVisible(false);
-    updateGmapsFallbackPrompt();
-    return;
-  }
-  if (issGmap && issGmapLoadedKey === key && issGmapActiveSession && !forceMode) {
-    hideGmapsNote();
-    setGoogleMapVisible(true);
-    if (issLatest) updateIssGoogleMap(issLatest.lat, issLatest.lon);
-    return;
+  if (issGmap && !forceMode) {
+    if (key && issMapProvider === 'google' && issGmapLoadedKey === key && issGmapActiveSession) {
+      hideGmapsNote();
+      setGoogleMapVisible(true);
+      if (issLatest) updateIssGoogleMap(issLatest.lat, issLatest.lon);
+      return;
+    }
+    if ((!key || (issGmapAuthFailed && issGmapFailedKey === key)) && issMapProvider === 'free') {
+      setGoogleMapVisible(true);
+      if (issLatest) updateIssGoogleMap(issLatest.lat, issLatest.lon);
+      return;
+    }
   }
   if (issGmapLoading && !forceMode) return;
 
@@ -6203,6 +6243,29 @@ async function ensureGoogleMapsLoaded(forceMode) {
     issGmapAuthFailed = false;
     issGmapFailedKey = '';
   }
+
+  // No Google key (or previous auth failure for this key): use free real 2D Earth map immediately
+  if (!key || (issGmapAuthFailed && issGmapFailedKey === key)) {
+    try {
+      await ensureLeafletLoaded();
+      if (seq !== issGmapLoadSeq) return;
+      issGmapLoading = false;
+      issMapType = mode;
+      ensureIssLeafletMap();
+      attachFreeTileLayer(mode);
+      if (!key) hideGmapsNote();
+      setGoogleMapVisible(true);
+      if (issLatest) updateIssGoogleMap(issLatest.lat, issLatest.lon);
+    } catch (_) {
+      if (seq !== issGmapLoadSeq) return;
+      issGmapLoading = false;
+      issMapProvider = 'none';
+      setGoogleMapVisible(false);
+      showGmapsNote('Offline or map library blocked. Showing simplified ISS map.', false, false);
+    }
+    return;
+  }
+
   showGmapsNote(forceMode ? 'Switching map layer…' : 'Loading Google 2D Map Tiles…', false, false);
 
   try {
@@ -6228,14 +6291,24 @@ async function ensureGoogleMapsLoaded(forceMode) {
     issGmapLoading = false;
     issGmapAuthFailed = true;
     issGmapFailedKey = key;
-    setGoogleMapVisible(false);
     const reason = (err && err.message) ? err.message : 'Request failed';
-    showGmapsNote(`Could not start Google 2D Map Tiles (${reason}). Showing fallback map.`, true, true);
+    if (window.L && typeof window.L.map === 'function') {
+      issMapType = mode;
+      ensureIssLeafletMap();
+      attachFreeTileLayer(mode);
+      setGoogleMapVisible(true);
+      if (issLatest) updateIssGoogleMap(issLatest.lat, issLatest.lon);
+      showGmapsNote(`Google 2D tiles unavailable (${reason}). Using free 2D Earth map.`, true, true);
+    } else {
+      issMapProvider = 'none';
+      setGoogleMapVisible(false);
+      showGmapsNote(`Could not load 2D Earth map (${reason}).`, true, true);
+    }
   }
 }
 
 function updateIssGoogleMap(lat, lon) {
-  if (!issGmap || !issGmapMarker || issGmapAuthFailed) return;
+  if (!issGmap || !issGmapMarker || issMapProvider === 'none') return;
   const pos = [lat, lon];
   issGmapMarker.setLatLng(pos);
   if (issGmapPulse) issGmapPulse.setLatLng(pos);

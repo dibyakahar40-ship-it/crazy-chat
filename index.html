@@ -2169,6 +2169,149 @@ mark.msg-hl {
   background: #0c1220;
   display: block;
 }
+.iss-map-wrap {
+  position: relative;
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #0c1220;
+}
+.iss-map-wrap .iss-map {
+  border: none;
+  border-radius: 0;
+}
+.iss-google-map {
+  width: 100%;
+  height: 220px;
+  display: none;
+  background: #0c1220;
+}
+.iss-google-map.active {
+  display: block;
+}
+.iss-google-map .leaflet-container {
+  width: 100%;
+  height: 100%;
+  background: #090f1d;
+  font-family: inherit;
+}
+.iss-google-map .leaflet-control-zoom {
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+}
+.iss-google-map .leaflet-control-zoom a {
+  width: 26px !important;
+  height: 26px !important;
+  line-height: 24px !important;
+  background: rgba(15, 23, 42, 0.9) !important;
+  color: var(--text) !important;
+  border-bottom: 1px solid var(--border) !important;
+  font-size: 15px !important;
+}
+.iss-google-map .leaflet-control-zoom a:last-child {
+  border-bottom: none !important;
+}
+.iss-google-map .leaflet-control-zoom a:hover {
+  background: rgba(30, 41, 59, 0.98) !important;
+}
+.iss-gmaps-attrib {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 450;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 7px;
+  background: linear-gradient(transparent, rgba(9, 15, 29, 0.82));
+  color: rgba(226, 232, 240, 0.88);
+  font-size: 10px;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.iss-gmaps-attrib.active {
+  display: flex;
+}
+.iss-gmaps-brand {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+.iss-gmaps-copyright {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: rgba(226, 232, 240, 0.78);
+}
+.iss-map-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.iss-map-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.iss-ctrl-btn {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 9px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.iss-ctrl-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.iss-ctrl-btn.active {
+  background: var(--accent-soft);
+  border-color: rgba(37, 99, 235, 0.45);
+  color: #93c5fd;
+}
+.iss-gmaps-link {
+  font-size: 11px;
+  font-weight: 500;
+  color: #60a5fa;
+  text-decoration: none;
+}
+.iss-gmaps-link:hover {
+  text-decoration: underline;
+}
+.iss-gmaps-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.iss-gmaps-note button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #60a5fa;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.iss-gmaps-note.error {
+  color: var(--danger-text);
+}
 .iss-metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2549,6 +2692,14 @@ mark.msg-hl {
         </select>
       </div>
 
+      <div class="profile-field">
+        <label class="profile-label" for="gmaps-key-input">Google Map Tiles API key (live ISS 2D map)</label>
+        <div class="profile-row">
+          <input id="gmaps-key-input" class="auth-input" type="password" autocomplete="off" placeholder="AIza… (Map Tiles API, billing enabled)" style="padding:9px 11px; font-size:13px;">
+          <button id="gmaps-key-save-btn" class="profile-btn-secondary" type="button" style="flex:0 0 auto; padding:9px 13px;">Save</button>
+        </div>
+      </div>
+
       <label class="profile-toggle" for="sound-toggle">
         <span>Notification sound</span>
         <input id="sound-toggle" type="checkbox" checked>
@@ -2637,30 +2788,45 @@ mark.msg-hl {
             <div class="iss-title"><span class="iss-live-dot" aria-hidden="true"></span>ISS Live Tracker</div>
             <button id="nasa-iss-share-btn" class="nasa-link-btn" type="button">Share to chat</button>
           </div>
-          <svg id="iss-map" class="iss-map" viewBox="0 0 360 180" aria-label="ISS ground track map">
-            <defs>
-              <linearGradient id="oceanGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#0f172a"/>
-                <stop offset="100%" stop-color="#090f1d"/>
-              </linearGradient>
-            </defs>
-            <rect width="360" height="180" fill="url(#oceanGrad)"/>
-            <line x1="0" y1="90" x2="360" y2="90" stroke="rgba(255,255,255,0.12)" stroke-dasharray="3 3"/>
-            <line x1="180" y1="0" x2="180" y2="180" stroke="rgba(255,255,255,0.10)" stroke-dasharray="3 3"/>
-            <line x1="0" y1="45" x2="360" y2="45" stroke="rgba(255,255,255,0.06)"/>
-            <line x1="0" y1="135" x2="360" y2="135" stroke="rgba(255,255,255,0.06)"/>
-            <line x1="90" y1="0" x2="90" y2="180" stroke="rgba(255,255,255,0.06)"/>
-            <line x1="270" y1="0" x2="270" y2="180" stroke="rgba(255,255,255,0.06)"/>
-            <!-- Simplified continental silhouettes -->
-            <path d="M40 35 L95 28 L112 52 L98 74 L84 82 L68 78 L52 62 Z" fill="rgba(148,163,184,0.18)"/>
-            <path d="M96 92 L124 104 L120 138 L106 160 L92 142 L88 112 Z" fill="rgba(148,163,184,0.18)"/>
-            <path d="M166 36 L222 28 L286 38 L302 68 L272 86 L236 80 L212 66 L186 70 L166 56 Z" fill="rgba(148,163,184,0.18)"/>
-            <path d="M174 82 L212 80 L226 108 L210 146 L188 148 L174 118 Z" fill="rgba(148,163,184,0.18)"/>
-            <path d="M276 118 L314 116 L320 142 L292 148 L274 134 Z" fill="rgba(148,163,184,0.18)"/>
-            <polyline id="iss-trail" fill="none" stroke="rgba(96,165,250,0.65)" stroke-width="1.6" points=""/>
-            <circle id="iss-pulse" cx="180" cy="90" r="10" fill="rgba(34,197,94,0.22)"/>
-            <circle id="iss-dot" cx="180" cy="90" r="4" fill="#22c55e" stroke="#ecfdf5" stroke-width="1.2"/>
-          </svg>
+          <div class="iss-map-wrap">
+            <div id="iss-google-map" class="iss-google-map" aria-label="Google Map Tiles API 2D live ISS tracker"></div>
+            <div id="iss-gmaps-attrib" class="iss-gmaps-attrib" aria-live="polite">
+              <span class="iss-gmaps-brand">Google Maps</span>
+              <span id="iss-gmaps-copyright" class="iss-gmaps-copyright"></span>
+            </div>
+            <svg id="iss-map" class="iss-map" viewBox="0 0 360 180" aria-label="ISS ground track map">
+              <defs>
+                <linearGradient id="oceanGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#0f172a"/>
+                  <stop offset="100%" stop-color="#090f1d"/>
+                </linearGradient>
+              </defs>
+              <rect width="360" height="180" fill="url(#oceanGrad)"/>
+              <line x1="0" y1="90" x2="360" y2="90" stroke="rgba(255,255,255,0.12)" stroke-dasharray="3 3"/>
+              <line x1="180" y1="0" x2="180" y2="180" stroke="rgba(255,255,255,0.10)" stroke-dasharray="3 3"/>
+              <line x1="0" y1="45" x2="360" y2="45" stroke="rgba(255,255,255,0.06)"/>
+              <line x1="0" y1="135" x2="360" y2="135" stroke="rgba(255,255,255,0.06)"/>
+              <line x1="90" y1="0" x2="90" y2="180" stroke="rgba(255,255,255,0.06)"/>
+              <line x1="270" y1="0" x2="270" y2="180" stroke="rgba(255,255,255,0.06)"/>
+              <!-- Simplified continental silhouettes -->
+              <path d="M40 35 L95 28 L112 52 L98 74 L84 82 L68 78 L52 62 Z" fill="rgba(148,163,184,0.18)"/>
+              <path d="M96 92 L124 104 L120 138 L106 160 L92 142 L88 112 Z" fill="rgba(148,163,184,0.18)"/>
+              <path d="M166 36 L222 28 L286 38 L302 68 L272 86 L236 80 L212 66 L186 70 L166 56 Z" fill="rgba(148,163,184,0.18)"/>
+              <path d="M174 82 L212 80 L226 108 L210 146 L188 148 L174 118 Z" fill="rgba(148,163,184,0.18)"/>
+              <path d="M276 118 L314 116 L320 142 L292 148 L274 134 Z" fill="rgba(148,163,184,0.18)"/>
+              <polyline id="iss-trail" fill="none" stroke="rgba(96,165,250,0.65)" stroke-width="1.6" points=""/>
+              <circle id="iss-pulse" cx="180" cy="90" r="10" fill="rgba(34,197,94,0.22)"/>
+              <circle id="iss-dot" cx="180" cy="90" r="4" fill="#22c55e" stroke="#ecfdf5" stroke-width="1.2"/>
+            </svg>
+          </div>
+          <div class="iss-map-bar">
+            <div class="iss-map-btns">
+              <button id="iss-follow-btn" class="iss-ctrl-btn active" type="button" style="display:none;">Follow ISS</button>
+              <button id="iss-layer-btn" class="iss-ctrl-btn" type="button" style="display:none;">Satellite</button>
+            </div>
+            <a id="iss-open-gmaps" class="iss-gmaps-link" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
+          </div>
+          <div id="iss-gmaps-note" class="iss-gmaps-note" style="display:none;"></div>
           <div class="iss-metrics">
             <div class="iss-metric"><div class="iss-metric-label">Latitude</div><div id="iss-lat" class="iss-metric-val">—</div></div>
             <div class="iss-metric"><div class="iss-metric-label">Longitude</div><div id="iss-lon" class="iss-metric-val">—</div></div>
@@ -2753,6 +2919,10 @@ const auth = firebase.auth();
 const db = firebase.database();
 
 const AI_WORKER_URL = "https://crazychatai.dibyakahar40.workers.dev";
+const TURN_CREDENTIALS_URL = "/api/turn-credentials";
+// Optional: paste an HTTP-referrer-restricted Google Map Tiles API key here (billing enabled),
+// or set it inside Profile & Settings in the app (stored in localStorage).
+const GOOGLE_MAPS_API_KEY = "";
 const AI_UID = "crazychat_ai_bot";
 const AI_PROFILE = {
   uid: AI_UID,
@@ -2850,6 +3020,14 @@ const nasaSearchForm = document.getElementById('nasa-search-form');
 const nasaSearchInput = document.getElementById('nasa-search-input');
 const nasaSearchResults = document.getElementById('nasa-search-results');
 const nasaIssShareBtn = document.getElementById('nasa-iss-share-btn');
+const issGoogleMapEl = document.getElementById('iss-google-map');
+const issGmapsAttribEl = document.getElementById('iss-gmaps-attrib');
+const issGmapsCopyrightEl = document.getElementById('iss-gmaps-copyright');
+const issSvgMapEl = document.getElementById('iss-map');
+const issFollowBtn = document.getElementById('iss-follow-btn');
+const issLayerBtn = document.getElementById('iss-layer-btn');
+const issOpenGmaps = document.getElementById('iss-open-gmaps');
+const issGmapsNote = document.getElementById('iss-gmaps-note');
 const issTrail = document.getElementById('iss-trail');
 const issPulse = document.getElementById('iss-pulse');
 const issDot = document.getElementById('iss-dot');
@@ -2868,6 +3046,8 @@ const profileIdSub = document.getElementById('profile-id-sub');
 const profileNameInput = document.getElementById('profile-name-input');
 const profileSaveBtn = document.getElementById('profile-save-btn');
 const translateLangSelect = document.getElementById('translate-lang-select');
+const gmapsKeyInput = document.getElementById('gmaps-key-input');
+const gmapsKeySaveBtn = document.getElementById('gmaps-key-save-btn');
 const soundToggle = document.getElementById('sound-toggle');
 const shareAppBtn = document.getElementById('share-app-btn');
 const profileSignoutBtn = document.getElementById('profile-signout-btn');
@@ -2933,6 +3113,7 @@ let lastSeenMap = {}; // { [convoId]: timestamp }
 let lastChimeTs = {}; // { [convoId]: timestamp }
 let soundEnabled = true;
 let translateTargetLang = 'English';
+let googleMapsApiKey = '';
 
 const PREFS_KEY = 'crazy_chat_prefs_v1';
 const LAST_SEEN_KEY = 'crazy_chat_last_seen_v1';
@@ -2940,6 +3121,7 @@ try {
   const savedPrefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
   if (typeof savedPrefs.soundEnabled === 'boolean') soundEnabled = savedPrefs.soundEnabled;
   if (typeof savedPrefs.translateLang === 'string' && savedPrefs.translateLang) translateTargetLang = savedPrefs.translateLang;
+  if (typeof savedPrefs.googleMapsApiKey === 'string') googleMapsApiKey = savedPrefs.googleMapsApiKey.trim();
   lastSeenMap = JSON.parse(localStorage.getItem(LAST_SEEN_KEY) || '{}') || {};
 } catch (_) {}
 
@@ -2961,12 +3143,65 @@ let ringtoneTimer = null;
 let callStartTs = 0;
 let callStatsTimer = null;
 
-const rtcConfig = {
+const DEFAULT_RTC_CONFIG = {
   iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' }
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+    {
+      urls: [
+        'turn:openrelay.metered.ca:80',
+        'turn:openrelay.metered.ca:443',
+        'turns:openrelay.metered.ca:443?transport=tcp'
+      ],
+      username: 'openrelayproject@gmail.com',
+      credential: 'openrelayproject'
+    }
   ]
 };
+let rtcConfig = DEFAULT_RTC_CONFIG;
+let cachedTurnConfig = null; // { iceServers, expiresAt }
+
+async function getRtcConfig() {
+  if (cachedTurnConfig && Date.now() < cachedTurnConfig.expiresAt) {
+    return { iceServers: cachedTurnConfig.iceServers };
+  }
+
+  const fbUser = auth.currentUser;
+  if (!fbUser || typeof fbUser.getIdToken !== 'function') {
+    return DEFAULT_RTC_CONFIG;
+  }
+
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 5000) : null;
+  try {
+    const idToken = await fbUser.getIdToken();
+    const res = await fetch(TURN_CREDENTIALS_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json'
+      },
+      signal: controller ? controller.signal : undefined
+    });
+    if (!res.ok) throw new Error('TURN credentials HTTP ' + res.status);
+    const data = await res.json();
+    if (data && Array.isArray(data.iceServers) && data.iceServers.length) {
+      const ttlSec = Number(data.ttl) || 3600;
+      const cacheMs = Math.max(60, Math.min(3600, Math.floor(ttlSec / 2))) * 1000;
+      cachedTurnConfig = {
+        iceServers: data.iceServers,
+        expiresAt: Date.now() + cacheMs
+      };
+      rtcConfig = { iceServers: data.iceServers };
+      return rtcConfig;
+    }
+  } catch (err) {
+    console.warn('TURN API unavailable, falling back to default STUN/Open Relay:', err && err.message ? err.message : err);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+
+  return DEFAULT_RTC_CONFIG;
+}
 
 // ---------------- Utilities ----------------
 function showToast(msg) {
@@ -3584,7 +3819,8 @@ function savePrefs() {
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify({
       soundEnabled,
-      translateLang: translateTargetLang
+      translateLang: translateTargetLang,
+      googleMapsApiKey
     }));
   } catch (_) {}
 }
@@ -4924,7 +5160,9 @@ async function startOutgoingCall(withVideo) {
   callStatusBar.textContent = 'Calling…';
   callOverlay.classList.add('show');
 
-  pc = new RTCPeerConnection(rtcConfig);
+  const callRtcConfig = await getRtcConfig();
+  if (!callActive || !localStream) return;
+  pc = new RTCPeerConnection(callRtcConfig);
   localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
 
   pc.ontrack = (e) => {
@@ -4994,8 +5232,10 @@ acceptCallBtn.addEventListener('click', async () => {
   callStatusBar.textContent = 'Connecting…';
   callOverlay.classList.add('show');
 
+  const callRtcConfig = await getRtcConfig();
+  if (!callActive || !localStream || !incomingOfferData) return;
   callRef = db.ref('calls/' + currentUser.uid);
-  pc = new RTCPeerConnection(rtcConfig);
+  pc = new RTCPeerConnection(callRtcConfig);
   localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
 
   pc.ontrack = (e) => {
@@ -5178,10 +5418,26 @@ function openProfileModal() {
     : (currentUser.email || currentUser.uid);
   profileNameInput.value = currentUser.name;
   translateLangSelect.value = translateTargetLang;
+  gmapsKeyInput.value = googleMapsApiKey || '';
   soundToggle.checked = soundEnabled;
   profileSignoutBtn.textContent = currentUser.isGuest ? 'Exit Guest' : 'Sign out';
   profileModal.classList.add('show');
 }
+
+gmapsKeySaveBtn.addEventListener('click', () => {
+  const key = gmapsKeyInput.value.trim();
+  googleMapsApiKey = key;
+  savePrefs();
+  if (typeof resetIssGoogleMap === 'function') resetIssGoogleMap(true);
+  if (key) {
+    showToast('Google Map Tiles API key saved!');
+    if (nasaModal.classList.contains('show') && nasaActiveTab === 'live') {
+      ensureGoogleMapsLoaded();
+    }
+  } else {
+    showToast('Google Map Tiles API key cleared.');
+  }
+});
 
 profileBtn.addEventListener('click', openProfileModal);
 profileCloseBtn.addEventListener('click', () => profileModal.classList.remove('show'));
@@ -5561,6 +5817,484 @@ function latLonToSvg(lat, lon) {
   return { x: Math.max(4, Math.min(356, x)), y: Math.max(4, Math.min(176, y)) };
 }
 
+// ---------------- Google Map Tiles API (2D Tiles) via Leaflet ----------------
+const LEAFLET_CSS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+const LEAFLET_JS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+const TILE_SESSION_CACHE_KEY = 'crazy_chat_gmap_tile_sessions_v1';
+
+const DARK_GMAPS_STYLE = [
+  { elementType: 'geometry', stylers: [{ color: '#131926' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#0b0f19' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#7b879a' }] },
+  { featureType: 'administrative.country', elementType: 'geometry.stroke', stylers: [{ color: '#2b364a' }] },
+  { featureType: 'administrative.locality', elementType: 'labels.text.fill', stylers: [{ color: '#9aa5b5' }] },
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'road', stylers: [{ visibility: 'off' }] },
+  { featureType: 'transit', stylers: [{ visibility: 'off' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#090f1d' }] },
+  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#475569' }] }
+];
+
+let leafletLoadPromise = null;
+let issGmap = null;
+let issGmapTileLayer = null;
+let issGmapPulse = null;
+let issGmapMarker = null;
+let issGmapPolylines = [];
+let issGmapSegments = [];
+let issGmapLoadedKey = '';
+let issGmapActiveSession = '';
+let issGmapAuthFailed = false;
+let issGmapFailedKey = '';
+let issGmapLoadSeq = 0;
+let issGmapLoading = false;
+let issAttribTimer = null;
+let issFollowEnabled = true;
+let issMapType = 'roadmap'; // 'roadmap' | 'hybrid'
+
+function getActiveGoogleMapsKey() {
+  return (GOOGLE_MAPS_API_KEY || googleMapsApiKey || '').trim();
+}
+
+function hashTileCacheKey(key, mode) {
+  const str = `${key}|${mode}|v1`;
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `s_${(h >>> 0).toString(36)}`;
+}
+
+function readTileSessionCache() {
+  try {
+    return JSON.parse(localStorage.getItem(TILE_SESSION_CACHE_KEY) || '{}') || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function writeTileSessionCache(cache) {
+  try {
+    localStorage.setItem(TILE_SESSION_CACHE_KEY, JSON.stringify(cache));
+  } catch (_) {}
+}
+
+function getCachedTileSession(key, mode) {
+  const cache = readTileSessionCache();
+  const entry = cache[hashTileCacheKey(key, mode)];
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (entry && entry.session && Number(entry.expiry) > nowSec + 300) {
+    return entry;
+  }
+  return null;
+}
+
+function setCachedTileSession(key, mode, data) {
+  const cache = readTileSessionCache();
+  cache[hashTileCacheKey(key, mode)] = {
+    session: data.session,
+    expiry: Number(data.expiry) || (Math.floor(Date.now() / 1000) + 12 * 86400),
+    tileWidth: Number(data.tileWidth) || 256
+  };
+  writeTileSessionCache(cache);
+}
+
+function clearCachedTileSessions(key) {
+  if (!key) {
+    try { localStorage.removeItem(TILE_SESSION_CACHE_KEY); } catch (_) {}
+    return;
+  }
+  const cache = readTileSessionCache();
+  delete cache[hashTileCacheKey(key, 'roadmap')];
+  delete cache[hashTileCacheKey(key, 'hybrid')];
+  writeTileSessionCache(cache);
+}
+
+function showGmapsNote(message, isError = false, showSettingsBtn = false) {
+  if (!issGmapsNote) return;
+  issGmapsNote.innerHTML = '';
+  issGmapsNote.className = 'iss-gmaps-note' + (isError ? ' error' : '');
+  issGmapsNote.appendChild(document.createTextNode(message + (showSettingsBtn ? ' ' : '')));
+  if (showSettingsBtn) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Open Settings';
+    btn.addEventListener('click', () => {
+      closeNasaModal();
+      openProfileModal();
+      setTimeout(() => gmapsKeyInput.focus(), 80);
+    });
+    issGmapsNote.appendChild(btn);
+  }
+  issGmapsNote.style.display = 'block';
+}
+
+function hideGmapsNote() {
+  if (issGmapsNote) issGmapsNote.style.display = 'none';
+}
+
+function setGoogleMapVisible(visible) {
+  issGoogleMapEl.classList.toggle('active', visible);
+  if (issGmapsAttribEl) issGmapsAttribEl.classList.toggle('active', visible);
+  issSvgMapEl.style.display = visible ? 'none' : 'block';
+  issFollowBtn.style.display = visible ? 'inline-block' : 'none';
+  issLayerBtn.style.display = visible ? 'inline-block' : 'none';
+  if (visible && issGmap) {
+    setTimeout(() => {
+      if (issGmap) issGmap.invalidateSize();
+    }, 30);
+  }
+}
+
+function resetIssGoogleMap(clearCache = false) {
+  issGmapLoadSeq++;
+  issGmapLoading = false;
+  if (issAttribTimer) { clearTimeout(issAttribTimer); issAttribTimer = null; }
+  if (clearCache) clearCachedTileSessions();
+  if (issGmap) {
+    try { issGmap.remove(); } catch (_) {}
+  }
+  issGmap = null;
+  issGmapTileLayer = null;
+  issGmapPulse = null;
+  issGmapMarker = null;
+  issGmapPolylines = [];
+  issGmapSegments = [];
+  issGmapLoadedKey = '';
+  issGmapActiveSession = '';
+  issGmapAuthFailed = false;
+  issGmapFailedKey = '';
+  issGoogleMapEl.innerHTML = '';
+  if (issGmapsCopyrightEl) issGmapsCopyrightEl.textContent = '';
+  setGoogleMapVisible(false);
+  updateGmapsFallbackPrompt();
+}
+
+function updateGmapsFallbackPrompt() {
+  const key = getActiveGoogleMapsKey();
+  if (!key) {
+    showGmapsNote('Add a Google Map Tiles API key (billing enabled) for the interactive 2D map.', false, true);
+  } else if (issGmapAuthFailed && issGmapFailedKey === key) {
+    showGmapsNote('Google Map Tiles API key rejected, billing disabled, or API not enabled. Showing fallback map.', true, true);
+  } else {
+    hideGmapsNote();
+  }
+}
+
+function ensureLeafletLoaded() {
+  if (window.L && typeof window.L.map === 'function') {
+    return Promise.resolve(window.L);
+  }
+  if (leafletLoadPromise) return leafletLoadPromise;
+
+  leafletLoadPromise = new Promise((resolve, reject) => {
+    if (!document.querySelector('link[data-leaflet-css]')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = LEAFLET_CSS_URL;
+      link.crossOrigin = '';
+      link.setAttribute('data-leaflet-css', '1');
+      document.head.appendChild(link);
+    }
+
+    const script = document.createElement('script');
+    script.src = LEAFLET_JS_URL;
+    script.async = true;
+    script.crossOrigin = '';
+    script.onload = () => {
+      if (window.L && typeof window.L.map === 'function') {
+        resolve(window.L);
+      } else {
+        leafletLoadPromise = null;
+        reject(new Error('Leaflet failed to initialize'));
+      }
+    };
+    script.onerror = () => {
+      leafletLoadPromise = null;
+      reject(new Error('Could not load Leaflet library'));
+    };
+    document.head.appendChild(script);
+  });
+
+  return leafletLoadPromise;
+}
+
+async function getOrCreateTileSession(key, mode) {
+  const cached = getCachedTileSession(key, mode);
+  if (cached) return cached;
+
+  const payload = mode === 'hybrid'
+    ? { mapType: 'satellite', language: 'en-US', region: 'US', layerTypes: ['layerRoadmap'], overlay: false }
+    : { mapType: 'roadmap', language: 'en-US', region: 'US', styles: DARK_GMAPS_STYLE };
+
+  const res = await fetch(`https://tile.googleapis.com/v1/createSession?key=${encodeURIComponent(key)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.session) {
+    const apiMsg = (body.error && body.error.message) ? body.error.message : `HTTP ${res.status}`;
+    throw new Error(apiMsg);
+  }
+
+  setCachedTileSession(key, mode, body);
+  return {
+    session: body.session,
+    expiry: Number(body.expiry) || (Math.floor(Date.now() / 1000) + 12 * 86400),
+    tileWidth: Number(body.tileWidth) || 256
+  };
+}
+
+function wrapLng(lng) {
+  let v = ((lng + 180) % 360 + 360) % 360 - 180;
+  if (v === -180 && lng > 0) v = 180;
+  return v;
+}
+
+async function fetchViewportAttribution(key, session) {
+  if (!issGmap || !issGmapsCopyrightEl || issGmapActiveSession !== session) return;
+  try {
+    const bounds = issGmap.getBounds();
+    const zoom = Math.max(0, Math.min(22, Math.round(issGmap.getZoom())));
+    const north = Math.max(-85, Math.min(85, bounds.getNorth())).toFixed(4);
+    const south = Math.max(-85, Math.min(85, bounds.getSouth())).toFixed(4);
+    const rawWest = bounds.getWest();
+    const rawEast = bounds.getEast();
+    let west = -180;
+    let east = 180;
+    if ((rawEast - rawWest) < 359.5) {
+      west = wrapLng(rawWest);
+      east = wrapLng(rawEast);
+    }
+    const url = `https://tile.googleapis.com/tile/v1/viewport?session=${encodeURIComponent(session)}&key=${encodeURIComponent(key)}&zoom=${zoom}&north=${north}&south=${south}&east=${east.toFixed(4)}&west=${west.toFixed(4)}`;
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (issGmapActiveSession === session && issGmapsCopyrightEl && typeof data.copyright === 'string') {
+      issGmapsCopyrightEl.textContent = data.copyright;
+      issGmapsCopyrightEl.title = data.copyright;
+    }
+  } catch (_) {}
+}
+
+function scheduleViewportAttribution() {
+  if (issAttribTimer) clearTimeout(issAttribTimer);
+  const key = issGmapLoadedKey;
+  const session = issGmapActiveSession;
+  if (!key || !session || !issGmap) return;
+  issAttribTimer = setTimeout(() => {
+    issAttribTimer = null;
+    fetchViewportAttribution(key, session);
+  }, 450);
+}
+
+function attachGoogleTileLayer(key, mode, sessionInfo) {
+  if (!issGmap || !window.L) return;
+  if (issGmapTileLayer) {
+    issGmap.removeLayer(issGmapTileLayer);
+    issGmapTileLayer = null;
+  }
+
+  issGmapLoadedKey = key;
+  issGmapActiveSession = sessionInfo.session;
+  issLayerBtn.textContent = mode === 'roadmap' ? 'Satellite' : 'Dark Map';
+
+  const tileUrl = `https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(sessionInfo.session)}&key=${encodeURIComponent(key)}`;
+  let loadedAnyTile = false;
+  let consecutiveErrors = 0;
+
+  const layer = L.tileLayer(tileUrl, {
+    tileSize: sessionInfo.tileWidth || 256,
+    minZoom: 0,
+    maxZoom: 22,
+    noWrap: false
+  });
+
+  layer.on('tileload', () => {
+    loadedAnyTile = true;
+    consecutiveErrors = 0;
+  });
+
+  layer.on('tileerror', () => {
+    if (issGmapTileLayer !== layer || loadedAnyTile) return;
+    consecutiveErrors++;
+    if (consecutiveErrors >= 3) {
+      clearCachedTileSessions(key);
+      issGmapAuthFailed = true;
+      issGmapFailedKey = key;
+      setGoogleMapVisible(false);
+      showGmapsNote('Google Map Tiles failed to load (check API key, billing & HTTP referrer). Showing fallback map.', true, true);
+    }
+  });
+
+  layer.addTo(issGmap);
+  issGmapTileLayer = layer;
+  scheduleViewportAttribution();
+}
+
+function ensureIssLeafletMap() {
+  if (issGmap || !window.L) return;
+  const startCenter = issLatest ? [issLatest.lat, issLatest.lon] : [20, 0];
+  issGmap = L.map(issGoogleMapEl, {
+    center: startCenter,
+    zoom: 3,
+    minZoom: 1,
+    maxZoom: 18,
+    zoomControl: true,
+    attributionControl: false,
+    worldCopyJump: true
+  });
+
+  issGmapPulse = L.circleMarker(startCenter, {
+    radius: 13,
+    stroke: false,
+    fillColor: '#22c55e',
+    fillOpacity: 0.26,
+    interactive: false
+  }).addTo(issGmap);
+
+  issGmapMarker = L.circleMarker(startCenter, {
+    radius: 6,
+    color: '#ecfdf5',
+    weight: 2,
+    fillColor: '#22c55e',
+    fillOpacity: 1
+  }).addTo(issGmap);
+  issGmapMarker.bindTooltip('ISS (Live)', { direction: 'top', offset: [0, -8] });
+
+  issGmap.on('dragstart', () => {
+    issFollowEnabled = false;
+    issFollowBtn.classList.remove('active');
+  });
+
+  issGmap.on('moveend zoomend', () => {
+    scheduleViewportAttribution();
+  });
+}
+
+async function ensureGoogleMapsLoaded(forceMode) {
+  const key = getActiveGoogleMapsKey();
+  const mode = forceMode || issMapType;
+
+  if (!key) {
+    setGoogleMapVisible(false);
+    updateGmapsFallbackPrompt();
+    return;
+  }
+  if (issGmapAuthFailed && issGmapFailedKey === key && !forceMode) {
+    setGoogleMapVisible(false);
+    updateGmapsFallbackPrompt();
+    return;
+  }
+  if (issGmap && issGmapLoadedKey === key && issGmapActiveSession && !forceMode) {
+    hideGmapsNote();
+    setGoogleMapVisible(true);
+    if (issLatest) updateIssGoogleMap(issLatest.lat, issLatest.lon);
+    return;
+  }
+  if (issGmapLoading && !forceMode) return;
+
+  const seq = ++issGmapLoadSeq;
+  issGmapLoading = true;
+  if (issGmapFailedKey !== key) {
+    issGmapAuthFailed = false;
+    issGmapFailedKey = '';
+  }
+  showGmapsNote(forceMode ? 'Switching map layer…' : 'Loading Google 2D Map Tiles…', false, false);
+
+  try {
+    const [, sessionInfo] = await Promise.all([
+      ensureLeafletLoaded(),
+      getOrCreateTileSession(key, mode)
+    ]);
+    if (seq !== issGmapLoadSeq) return;
+    issGmapLoading = false;
+    issGmapAuthFailed = false;
+    issGmapFailedKey = '';
+    issMapType = mode;
+
+    ensureIssLeafletMap();
+    attachGoogleTileLayer(key, mode, sessionInfo);
+    hideGmapsNote();
+    setGoogleMapVisible(true);
+    if (issLatest) {
+      updateIssGoogleMap(issLatest.lat, issLatest.lon);
+    }
+  } catch (err) {
+    if (seq !== issGmapLoadSeq) return;
+    issGmapLoading = false;
+    issGmapAuthFailed = true;
+    issGmapFailedKey = key;
+    setGoogleMapVisible(false);
+    const reason = (err && err.message) ? err.message : 'Request failed';
+    showGmapsNote(`Could not start Google 2D Map Tiles (${reason}). Showing fallback map.`, true, true);
+  }
+}
+
+function updateIssGoogleMap(lat, lon) {
+  if (!issGmap || !issGmapMarker || issGmapAuthFailed) return;
+  const pos = [lat, lon];
+  issGmapMarker.setLatLng(pos);
+  if (issGmapPulse) issGmapPulse.setLatLng(pos);
+
+  // Split polyline segments across the antimeridian to prevent full-globe horizontal lines
+  let currentSeg = issGmapSegments.length ? issGmapSegments[issGmapSegments.length - 1] : null;
+  if (!currentSeg) {
+    currentSeg = [];
+    issGmapSegments.push(currentSeg);
+  } else if (currentSeg.length) {
+    const prev = currentSeg[currentSeg.length - 1];
+    if (Math.abs(lon - prev[1]) > 180) {
+      currentSeg = [];
+      issGmapSegments.push(currentSeg);
+    }
+  }
+  currentSeg.push(pos);
+
+  // Keep total trail bounded to 40 points
+  let totalPts = issGmapSegments.reduce((sum, seg) => sum + seg.length, 0);
+  while (totalPts > 40 && issGmapSegments.length) {
+    issGmapSegments[0].shift();
+    totalPts--;
+    if (!issGmapSegments[0].length && issGmapSegments.length > 1) {
+      issGmapSegments.shift();
+    }
+  }
+
+  issGmapPolylines.forEach((pl) => issGmap.removeLayer(pl));
+  issGmapPolylines = issGmapSegments
+    .filter((seg) => seg.length > 1)
+    .map((seg) => L.polyline(seg, {
+      color: '#60a5fa',
+      weight: 2.2,
+      opacity: 0.85,
+      interactive: false
+    }).addTo(issGmap));
+
+  if (issFollowEnabled) {
+    issGmap.panTo(pos, { animate: true, duration: 0.45 });
+  }
+}
+
+issFollowBtn.addEventListener('click', () => {
+  issFollowEnabled = !issFollowEnabled;
+  issFollowBtn.classList.toggle('active', issFollowEnabled);
+  if (issFollowEnabled && issGmap && issLatest) {
+    issGmap.panTo([issLatest.lat, issLatest.lon], { animate: true, duration: 0.45 });
+  }
+});
+
+issLayerBtn.addEventListener('click', () => {
+  const nextMode = issMapType === 'roadmap' ? 'hybrid' : 'roadmap';
+  issLayerBtn.disabled = true;
+  ensureGoogleMapsLoaded(nextMode).finally(() => {
+    issLayerBtn.disabled = false;
+  });
+});
+
 async function pollIssPosition() {
   try {
     const res = await fetch('https://api.wheretheiss.at/v1/satellites/25544');
@@ -5577,6 +6311,9 @@ async function pollIssPosition() {
     issAlt.textContent = `${alt.toLocaleString()} km`;
     issVel.textContent = `${vel.toLocaleString()} km/h`;
     issUpdated.textContent = `Updated ${formatTime(Date.now())}${data.visibility ? ` · ${data.visibility}` : ''}`;
+    if (issOpenGmaps) {
+      issOpenGmaps.href = `https://www.google.com/maps?q=${lat.toFixed(4)},${lon.toFixed(4)}&z=4`;
+    }
 
     const pt = latLonToSvg(lat, lon);
     issDot.setAttribute('cx', pt.x.toFixed(1));
@@ -5592,6 +6329,8 @@ async function pollIssPosition() {
     issHistory.push(pt);
     if (issHistory.length > 30) issHistory.shift();
     issTrail.setAttribute('points', issHistory.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
+
+    updateIssGoogleMap(lat, lon);
   } catch (err) {
     issUpdated.textContent = 'Live ISS telemetry temporarily unavailable.';
   }
@@ -5599,10 +6338,12 @@ async function pollIssPosition() {
 
 function stopIssPolling() {
   if (issTimer) { clearInterval(issTimer); issTimer = null; }
+  if (issAttribTimer) { clearTimeout(issAttribTimer); issAttribTimer = null; }
 }
 
 function startIssPolling() {
   stopIssPolling();
+  ensureGoogleMapsLoaded();
   pollIssPosition();
   issTimer = setInterval(pollIssPosition, 5000);
 }
@@ -5729,7 +6470,7 @@ nasaIssShareBtn.addEventListener('click', () => {
     showToast('Waiting for live ISS coordinates…');
     return;
   }
-  const mapUrl = `https://www.openstreetmap.org/?mlat=${issLatest.lat.toFixed(3)}&mlon=${issLatest.lon.toFixed(3)}#map=4/${issLatest.lat.toFixed(3)}/${issLatest.lon.toFixed(3)}`;
+  const mapUrl = `https://www.google.com/maps?q=${issLatest.lat.toFixed(4)},${issLatest.lon.toFixed(4)}&z=4`;
   const text = `🛰️ ISS Live Position\nLat: ${issLatest.lat.toFixed(2)}°, Lon: ${issLatest.lon.toFixed(2)}°\nAlt: ${issLatest.alt.toLocaleString()} km · Speed: ${issLatest.vel.toLocaleString()} km/h\n${mapUrl}`;
   sharePayloadToChat({ type: 'text', text }, '🛰️ ISS Live Position');
 });

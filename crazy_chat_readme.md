@@ -68,7 +68,7 @@
 
    * Set up a **Firebase** project with Realtime Database and Authentication enabled.
 
-   * Configure your **Metered.ca** TURN credentials for WebRTC calls.
+   * Configure your **Metered.ca** TURN credentials for WebRTC calls (set `METERED_DOMAIN` and `METERED_API_KEY` as encrypted secrets in Cloudflare Pages for `functions/api/turn-credentials.js`).
 
    * Deploy your **Cloudflare Worker** and store all AI API keys strictly as **Worker environment secrets** (never commit keys to the frontend).
 

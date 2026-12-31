@@ -3140,6 +3140,11 @@ let micOn = true;
 let camOn = true;
 let handledCallerCandidatesRef = null;
 let handledCalleeCandidatesRef = null;
+let myCallResponseRef = null;
+let activeCallId = null;
+let activeCallPeerUid = null;
+let activeCallIsCaller = false;
+let pendingIceCandidates = [];
 let ringtoneTimer = null;
 let callStartTs = 0;
 let callStatsTimer = null;
@@ -5125,7 +5130,13 @@ function listenIncomingCalls() {
   myCallsRef = db.ref('calls/' + currentUser.uid);
   myCallsRef.on('value', (snap) => {
     const data = snap.val();
-    if (!data || !data.offer || callActive) {
+    if (!data || !data.offer) {
+      incomingModal.classList.remove('show');
+      stopRingtone();
+      if (callActive && !activeCallIsCaller) endCall(false);
+      return;
+    }
+    if (callActive) {
       incomingModal.classList.remove('show');
       stopRingtone();
       return;
@@ -5140,138 +5151,259 @@ function listenIncomingCalls() {
   }, () => {});
 }
 
+function describeMediaError(err) {
+  const name = err && err.name ? err.name : '';
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    return 'Camera/Mic permission denied. Allow access in browser settings.';
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return 'No camera or microphone found on this device.';
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return 'Camera/Mic is already in use by another app.';
+  }
+  return 'Could not access camera/microphone.';
+}
+
+function queueOrAddIceCandidate(cand) {
+  if (!cand || !pc) return;
+  if (pc.remoteDescription && pc.remoteDescription.type) {
+    pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+  } else {
+    pendingIceCandidates.push(cand);
+  }
+}
+
+function flushPendingIceCandidates() {
+  if (!pc || !pc.remoteDescription || !pc.remoteDescription.type) return;
+  const queued = pendingIceCandidates;
+  pendingIceCandidates = [];
+  queued.forEach((cand) => {
+    pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+  });
+}
+
+function bindPeerConnectionEvents(targetPc) {
+  targetPc.ontrack = (e) => {
+    const stream = e.streams && e.streams[0];
+    if (stream && remoteVideo.srcObject !== stream) {
+      remoteVideo.srcObject = stream;
+      remoteVideo.play().catch(() => {});
+    }
+    callStatusBar.textContent = 'Connected';
+    startCallDiagnostics();
+  };
+
+  targetPc.oniceconnectionstatechange = () => {
+    if (pc !== targetPc) return;
+    const state = targetPc.iceConnectionState;
+    if (state === 'connected' || state === 'completed') {
+      callStatusBar.textContent = 'Connected';
+      startCallDiagnostics();
+    } else if (state === 'checking') {
+      callStatusBar.textContent = 'Connecting…';
+    } else if (state === 'disconnected') {
+      callStatusBar.textContent = 'Reconnecting…';
+    } else if (state === 'failed') {
+      callStatusBar.textContent = 'Connection failed';
+    }
+  };
+}
+
 audioCallBtn.addEventListener('click', () => startOutgoingCall(false));
 videoCallBtn.addEventListener('click', () => startOutgoingCall(true));
 
 async function startOutgoingCall(withVideo) {
   if (!activePeer || activePeer.uid === AI_UID || activePeer.uid === LOUNGE_UID) return;
+  if (callActive) return;
+
   try {
     localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
   } catch (err) {
-    showToast('Camera/Mic permission needed for calls.');
+    showToast(describeMediaError(err));
     return;
   }
 
+  const peerUid = activePeer.uid;
+  const callId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   callActive = true;
+  activeCallId = callId;
+  activeCallPeerUid = peerUid;
+  activeCallIsCaller = true;
+  pendingIceCandidates = [];
   micOn = true;
   camOn = withVideo;
+  toggleMicBtn.classList.remove('off');
+  toggleCamBtn.classList.toggle('off', !withVideo);
   localVideo.srcObject = localStream;
   localVideo.style.display = withVideo ? 'block' : 'none';
+  if (withVideo) localVideo.play().catch(() => {});
   callPeerTitle.textContent = activePeer.name;
   callStatusBar.textContent = 'Calling…';
   callOverlay.classList.add('show');
 
-  const callRtcConfig = await getRtcConfig();
-  if (!callActive || !localStream) return;
-  pc = new RTCPeerConnection(callRtcConfig);
-  localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+  try {
+    const callRtcConfig = await getRtcConfig();
+    if (!callActive || !localStream || activeCallId !== callId) return;
 
-  pc.ontrack = (e) => {
-    remoteVideo.srcObject = e.streams[0];
-    callStatusBar.textContent = 'Connected';
-    startCallDiagnostics();
-  };
+    pc = new RTCPeerConnection(callRtcConfig);
+    localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+    bindPeerConnectionEvents(pc);
 
-  callRef = db.ref('calls/' + activePeer.uid);
-  await callRef.remove();
+    // Caller owns calls/{myUid}/response so reading answer & callee ICE candidates
+    // always succeeds even when RTDB rules restrict reading calls/{peerUid}.
+    callRef = db.ref('calls/' + peerUid);
+    myCallResponseRef = db.ref('calls/' + currentUser.uid + '/response');
+    await myCallResponseRef.remove().catch(() => {});
+    await callRef.remove();
 
-  pc.onicecandidate = (e) => {
-    if (e.candidate && callRef) {
-      callRef.child('callerCandidates').push(e.candidate.toJSON());
-    }
-  };
+    pc.onicecandidate = (e) => {
+      if (e.candidate && callRef && activeCallId === callId) {
+        callRef.child('callerCandidates').push(e.candidate.toJSON()).catch(() => {});
+      }
+    };
 
-  const offer = await pc.createOffer();
-  await pc.setLocalDescription(offer);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
 
-  await callRef.set({
-    callerUid: currentUser.uid,
-    callerName: currentUser.name,
-    video: withVideo,
-    offer: { type: offer.type, sdp: offer.sdp }
-  });
+    if (!callActive || !pc || activeCallId !== callId) return;
 
-  callRef.child('answer').on('value', async (snap) => {
-    const ans = snap.val();
-    if (ans && pc && !pc.currentRemoteDescription) {
-      await pc.setRemoteDescription(new RTCSessionDescription(ans));
-      callStatusBar.textContent = 'Connected';
-    }
-  });
+    await callRef.set({
+      callId,
+      callerUid: currentUser.uid,
+      callerName: currentUser.name,
+      video: withVideo,
+      offer: { type: offer.type, sdp: offer.sdp }
+    });
 
-  handledCalleeCandidatesRef = callRef.child('calleeCandidates');
-  handledCalleeCandidatesRef.on('child_added', (snap) => {
-    const cand = snap.val();
-    if (cand && pc) pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
-  });
+    myCallResponseRef.on('value', async (snap) => {
+      const resp = snap.val();
+      if (!resp || !callActive || !pc || activeCallId !== callId) return;
+      if (resp.callId && resp.callId !== callId) return;
+      if (resp.ended) {
+        showToast(resp.reason === 'declined' ? 'Call declined.' : 'Call ended.');
+        endCall(false);
+        return;
+      }
+      if (resp.answer && !pc.currentRemoteDescription) {
+        try {
+          await pc.setRemoteDescription(new RTCSessionDescription(resp.answer));
+          flushPendingIceCandidates();
+          callStatusBar.textContent = 'Connecting…';
+        } catch (_) {}
+      }
+    }, (err) => {
+      showToast('Call signaling error: ' + (err && err.message ? err.message : 'permission denied'));
+      endCall(true);
+    });
 
-  callRef.on('value', (snap) => {
-    if (!snap.exists() && callActive) endCall(false);
-  });
+    handledCalleeCandidatesRef = myCallResponseRef.child('calleeCandidates');
+    handledCalleeCandidatesRef.on('child_added', (snap) => {
+      if (!callActive || activeCallId !== callId) return;
+      queueOrAddIceCandidate(snap.val());
+    }, () => {});
+  } catch (err) {
+    showToast('Could not start call: ' + (err && err.message ? err.message : 'try again'));
+    await endCall(true);
+  }
 }
 
 acceptCallBtn.addEventListener('click', async () => {
   if (!incomingOfferData) return;
+  const offerData = incomingOfferData;
+  incomingOfferData = null;
   stopRingtone();
   incomingModal.classList.remove('show');
 
-  const withVideo = !!incomingOfferData.video;
+  const withVideo = !!offerData.video;
   try {
     localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
   } catch (err) {
-    showToast('Camera/Mic permission denied.');
-    await db.ref('calls/' + currentUser.uid).remove();
+    showToast(describeMediaError(err));
+    if (offerData.callerUid) {
+      await db.ref('calls/' + offerData.callerUid + '/response').set({
+        callId: offerData.callId || '',
+        ended: true,
+        reason: 'declined'
+      }).catch(() => {});
+    }
+    await db.ref('calls/' + currentUser.uid).remove().catch(() => {});
     return;
   }
 
+  const callId = offerData.callId || '';
+  const callerUid = offerData.callerUid || null;
   callActive = true;
+  activeCallId = callId;
+  activeCallPeerUid = callerUid;
+  activeCallIsCaller = false;
+  pendingIceCandidates = [];
   micOn = true;
   camOn = withVideo;
+  toggleMicBtn.classList.remove('off');
+  toggleCamBtn.classList.toggle('off', !withVideo);
   localVideo.srcObject = localStream;
   localVideo.style.display = withVideo ? 'block' : 'none';
-  callPeerTitle.textContent = incomingOfferData.callerName || 'Call';
+  if (withVideo) localVideo.play().catch(() => {});
+  callPeerTitle.textContent = offerData.callerName || 'Call';
   callStatusBar.textContent = 'Connecting…';
   callOverlay.classList.add('show');
 
-  const callRtcConfig = await getRtcConfig();
-  if (!callActive || !localStream || !incomingOfferData) return;
-  callRef = db.ref('calls/' + currentUser.uid);
-  pc = new RTCPeerConnection(callRtcConfig);
-  localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+  try {
+    const callRtcConfig = await getRtcConfig();
+    if (!callActive || !localStream || activeCallId !== callId) return;
 
-  pc.ontrack = (e) => {
-    remoteVideo.srcObject = e.streams[0];
-    callStatusBar.textContent = 'Connected';
-    startCallDiagnostics();
-  };
+    callRef = db.ref('calls/' + currentUser.uid);
+    const peerRespRef = callerUid ? db.ref('calls/' + callerUid + '/response') : null;
+    pc = new RTCPeerConnection(callRtcConfig);
+    localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+    bindPeerConnectionEvents(pc);
 
-  pc.onicecandidate = (e) => {
-    if (e.candidate && callRef) {
-      callRef.child('calleeCandidates').push(e.candidate.toJSON());
+    pc.onicecandidate = (e) => {
+      if (e.candidate && activeCallId === callId) {
+        const target = peerRespRef ? peerRespRef.child('calleeCandidates') : (callRef && callRef.child('calleeCandidates'));
+        if (target) target.push(e.candidate.toJSON()).catch(() => {});
+      }
+    };
+
+    await pc.setRemoteDescription(new RTCSessionDescription(offerData.offer));
+    flushPendingIceCandidates();
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+
+    if (!callActive || !pc || activeCallId !== callId) return;
+
+    const answerPayload = { type: answer.type, sdp: answer.sdp };
+    if (peerRespRef) {
+      await peerRespRef.update({ callId, answer: answerPayload });
+    } else {
+      await callRef.child('answer').set(answerPayload);
     }
-  };
 
-  await pc.setRemoteDescription(new RTCSessionDescription(incomingOfferData.offer));
-  const answer = await pc.createAnswer();
-  await pc.setLocalDescription(answer);
-  await callRef.child('answer').set({ type: answer.type, sdp: answer.sdp });
-
-  handledCallerCandidatesRef = callRef.child('callerCandidates');
-  handledCallerCandidatesRef.on('child_added', (snap) => {
-    const cand = snap.val();
-    if (cand && pc) pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
-  });
-
-  callRef.on('value', (snap) => {
-    if (!snap.exists() && callActive) endCall(false);
-  });
+    handledCallerCandidatesRef = callRef.child('callerCandidates');
+    handledCallerCandidatesRef.on('child_added', (snap) => {
+      if (!callActive || activeCallId !== callId) return;
+      queueOrAddIceCandidate(snap.val());
+    }, () => {});
+  } catch (err) {
+    showToast('Could not answer call: ' + (err && err.message ? err.message : 'try again'));
+    await endCall(true);
+  }
 });
 
 declineCallBtn.addEventListener('click', async () => {
   stopRingtone();
   incomingModal.classList.remove('show');
-  if (currentUser) await db.ref('calls/' + currentUser.uid).remove();
+  const offerData = incomingOfferData;
   incomingOfferData = null;
+  if (offerData && offerData.callerUid) {
+    await db.ref('calls/' + offerData.callerUid + '/response').set({
+      callId: offerData.callId || '',
+      ended: true,
+      reason: 'declined'
+    }).catch(() => {});
+  }
+  if (currentUser) await db.ref('calls/' + currentUser.uid).remove().catch(() => {});
 });
 
 toggleMicBtn.addEventListener('click', () => {
@@ -5293,17 +5425,42 @@ hangupBtn.addEventListener('click', () => endCall(true));
 async function endCall(removeRemote) {
   stopRingtone();
   stopCallDiagnostics();
+
+  const wasCaller = activeCallIsCaller;
+  const peerUid = activeCallPeerUid;
+  const prevCallId = activeCallId;
+  const prevCallRef = callRef;
+  const prevRespRef = myCallResponseRef;
+
   callActive = false;
+  activeCallId = null;
+  activeCallPeerUid = null;
+  activeCallIsCaller = false;
+  pendingIceCandidates = [];
   callOverlay.classList.remove('show');
   incomingModal.classList.remove('show');
+  toggleMicBtn.classList.remove('off');
+  toggleCamBtn.classList.remove('off');
 
   if (handledCallerCandidatesRef) { handledCallerCandidatesRef.off(); handledCallerCandidatesRef = null; }
   if (handledCalleeCandidatesRef) { handledCalleeCandidatesRef.off(); handledCalleeCandidatesRef = null; }
+  if (prevRespRef) { prevRespRef.off(); myCallResponseRef = null; }
+  callRef = null;
 
-  if (callRef) {
-    callRef.off();
-    if (removeRemote) await callRef.remove().catch(() => {});
-    callRef = null;
+  if (removeRemote) {
+    if (wasCaller) {
+      if (prevCallRef) await prevCallRef.remove().catch(() => {});
+      if (prevRespRef) await prevRespRef.remove().catch(() => {});
+    } else {
+      if (peerUid) {
+        await db.ref('calls/' + peerUid + '/response').set({
+          callId: prevCallId || '',
+          ended: true,
+          reason: 'ended'
+        }).catch(() => {});
+      }
+      if (prevCallRef) await prevCallRef.remove().catch(() => {});
+    }
   }
 
   if (pc) { pc.close(); pc = null; }

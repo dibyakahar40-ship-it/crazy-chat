@@ -2387,6 +2387,367 @@ mark.msg-hl {
   color: var(--text-muted);
   line-height: 1.5;
 }
+
+/* ---------------- Godzilla God Powers ---------------- */
+:root {
+  --gz-core: #38bdf8;
+  --gz-glow: #2563eb;
+  --gz-soft: rgba(56, 189, 248, 0.22);
+}
+#godzilla-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 8, 16, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+#godzilla-modal.show { display: flex; }
+.gz-sheet {
+  width: 100%;
+  max-width: 440px;
+  max-height: min(88vh, 680px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(56, 189, 248, 0.14);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.gz-badge {
+  display: inline-block;
+  margin-left: 7px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--gz-soft);
+  color: var(--gz-core);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  vertical-align: middle;
+}
+.gz-body {
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.gz-forms {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.gz-form-btn {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 6px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.gz-form-btn:hover { background: var(--surface-hover); color: var(--text); }
+.gz-form-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.gz-form-btn.active {
+  color: #f8fafc;
+  border-color: var(--gz-core);
+  background: var(--gz-soft);
+}
+.gz-powers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gz-power-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+.gz-power-card:hover {
+  border-color: rgba(148, 163, 184, 0.35);
+}
+.gz-power-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+.gz-power-info {
+  flex: 1;
+  min-width: 0;
+}
+.gz-power-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gz-cmd-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: var(--gz-core);
+  background: var(--gz-soft);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.gz-power-desc {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.gz-power-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.gz-run-btn, .gz-share-btn {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.14s ease, background 0.14s ease;
+}
+.gz-run-btn {
+  background: var(--gz-glow);
+  border-color: var(--gz-core);
+  color: #ffffff;
+}
+.gz-run-btn:hover { filter: brightness(1.12); }
+.gz-share-btn {
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+.gz-share-btn:hover { background: var(--surface-hover); color: var(--text); }
+.gz-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+.gz-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Fullscreen GPU-accelerated Godzilla FX layer */
+#gz-fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  pointer-events: none;
+  overflow: hidden;
+}
+#app.gz-shake {
+  animation: gzShake 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+@keyframes gzShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  12%, 52% { transform: translate3d(-6px, 3px, 0); }
+  24%, 64% { transform: translate3d(6px, -3px, 0); }
+  36%, 76% { transform: translate3d(-4px, -2px, 0); }
+  88% { transform: translate3d(3px, 2px, 0); }
+}
+
+.gz-flyer {
+  position: absolute;
+  left: -220px;
+  top: 38%;
+  width: 190px;
+  height: 110px;
+  display: flex;
+  align-items: center;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 0 18px var(--gz-core)) drop-shadow(0 0 34px var(--gz-glow));
+  animation: gzFlyAcross 3.2s cubic-bezier(0.25, 0.65, 0.35, 1) forwards;
+}
+.gz-flyer.cosmic {
+  top: 72%;
+  animation: gzCosmicAscent 3.4s cubic-bezier(0.2, 0.6, 0.35, 1) forwards;
+}
+.gz-jet-flame {
+  position: absolute;
+  right: 112px;
+  top: 40px;
+  width: 170px;
+  height: 28px;
+  border-radius: 50% 0 0 50%;
+  background: linear-gradient(90deg, transparent 0%, var(--gz-glow) 35%, var(--gz-core) 75%, #ffffff 100%);
+  box-shadow: 0 0 26px var(--gz-core), 0 0 48px var(--gz-glow);
+  transform-origin: right center;
+  animation: gzJetFlicker 0.11s ease-in-out infinite alternate;
+}
+@keyframes gzJetFlicker {
+  from { transform: scaleX(0.88) scaleY(0.9); opacity: 0.9; }
+  to { transform: scaleX(1.16) scaleY(1.15); opacity: 1; }
+}
+@keyframes gzFlyAcross {
+  0% { transform: translate3d(0, 20px, 0) rotate(-6deg) scale(0.85); opacity: 0; }
+  10% { opacity: 1; }
+  35% { transform: translate3d(calc(42vw + 100px), -55px, 0) rotate(5deg) scale(1.06); }
+  70% { transform: translate3d(calc(82vw + 180px), 18px, 0) rotate(-4deg) scale(1.1); opacity: 1; }
+  100% { transform: translate3d(calc(115vw + 260px), -70px, 0) rotate(-10deg) scale(0.95); opacity: 0; }
+}
+@keyframes gzCosmicAscent {
+  0% { transform: translate3d(-40px, 40px, 0) rotate(-26deg) scale(0.7); opacity: 0; }
+  12% { opacity: 1; }
+  50% { transform: translate3d(calc(55vw + 80px), -36vh, 0) rotate(-22deg) scale(1.18); opacity: 1; }
+  100% { transform: translate3d(calc(120vw + 220px), -86vh, 0) rotate(-30deg) scale(0.85); opacity: 0; }
+}
+
+.gz-beam-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  animation: gzBeamFade 2s ease-out forwards;
+}
+.gz-beam {
+  width: 0%;
+  height: 46px;
+  background: linear-gradient(180deg, transparent 0%, var(--gz-glow) 18%, var(--gz-core) 40%, #ffffff 50%, var(--gz-core) 60%, var(--gz-glow) 82%, transparent 100%);
+  box-shadow: 0 0 40px var(--gz-core), 0 0 90px var(--gz-glow);
+  animation: gzBeamFire 1.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes gzBeamFire {
+  0% { width: 0%; height: 10px; opacity: 0.4; }
+  18% { width: 100%; height: 68px; opacity: 1; }
+  65% { width: 100%; height: 48px; opacity: 1; }
+  100% { width: 100%; height: 2px; opacity: 0; }
+}
+@keyframes gzBeamFade {
+  0% { background: rgba(5, 12, 28, 0.42); }
+  75% { background: rgba(5, 12, 28, 0.25); }
+  100% { background: transparent; }
+}
+
+.gz-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 6px solid var(--gz-core);
+  box-shadow: 0 0 36px var(--gz-glow), inset 0 0 28px var(--gz-core);
+  transform: translate(-50%, -50%) scale(0.2);
+  opacity: 0;
+  animation: gzRingExpand 1.35s cubic-bezier(0.12, 0.72, 0.24, 1) forwards;
+}
+@keyframes gzRingExpand {
+  0% { transform: translate(-50%, -50%) scale(0.2); opacity: 0.95; }
+  100% { transform: translate(-50%, -50%) scale(30); opacity: 0; border-width: 1px; }
+}
+
+.gz-pulse-dome {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, #ffffff 0%, var(--gz-core) 18%, var(--gz-glow) 46%, transparent 72%);
+  opacity: 0;
+  transform: scale(0.15);
+  animation: gzPulseBlast 1.7s cubic-bezier(0.18, 0.85, 0.3, 1) forwards;
+}
+@keyframes gzPulseBlast {
+  0% { transform: scale(0.15); opacity: 0.95; }
+  45% { transform: scale(1.65); opacity: 0.88; }
+  100% { transform: scale(2.8); opacity: 0; }
+}
+
+.gz-cosmic-veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, var(--gz-soft) 0%, rgba(15, 23, 42, 0.55) 55%, transparent 100%);
+  animation: gzVeilFade 3.4s ease-out forwards;
+}
+@keyframes gzVeilFade {
+  0% { opacity: 0; }
+  18%, 72% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.gz-ember {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gz-core);
+  box-shadow: 0 0 12px var(--gz-glow);
+  animation: gzEmberDrift 1.4s ease-out forwards;
+}
+@keyframes gzEmberDrift {
+  0% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  100% { transform: translate3d(var(--dx, -60px), var(--dy, -80px), 0) scale(0.1); opacity: 0; }
+}
+
+.gz-banner-toast {
+  position: fixed;
+  top: calc(18px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 210;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(9, 13, 24, 0.88);
+  border: 1px solid var(--gz-core);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 0 22px var(--gz-soft);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: gzBannerPop 2.2s ease forwards;
+}
+@keyframes gzBannerPop {
+  0% { opacity: 0; transform: translate(-50%, -14px) scale(0.92); }
+  14%, 78% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -10px) scale(0.96); }
+}
+
+.gz-map-icon {
+  font-size: 20px;
+  line-height: 1;
+  filter: drop-shadow(0 0 8px var(--gz-core)) drop-shadow(0 0 14px var(--gz-glow));
+  transform-origin: center;
+}
 </style>
 </head>
 <body>
@@ -2476,6 +2837,11 @@ mark.msg-hl {
         <div class="topbar-title">Crazy Chat</div>
       </div>
       <div class="topbar-actions">
+        <button id="godzilla-btn" class="icon-btn" type="button" title="Godzilla God Powers" aria-label="Godzilla God Powers" style="color:#38bdf8;">
+          <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" viewBox="0 0 24 24">
+            <path d="M4 19l3-6 2 2 3-9 2 5 3-4 1 6 2-1-1 7H4z"/>
+          </svg>
+        </button>
         <button id="nasa-btn" class="icon-btn" type="button" title="NASA Space Explorer" aria-label="NASA Space Explorer">
           <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="4.5"/>
@@ -2823,6 +3189,7 @@ mark.msg-hl {
             <div class="iss-map-btns">
               <button id="iss-follow-btn" class="iss-ctrl-btn active" type="button" style="display:none;">Follow ISS</button>
               <button id="iss-layer-btn" class="iss-ctrl-btn" type="button" style="display:none;">Dark Map</button>
+              <button id="iss-gz-fly-btn" class="iss-ctrl-btn" type="button" style="display:none; color:#7dd3fc;">🦖 Fly</button>
             </div>
             <a id="iss-open-gmaps" class="iss-gmaps-link" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
           </div>
@@ -2895,6 +3262,105 @@ mark.msg-hl {
   </div>
 </div>
 
+<!-- GODZILLA GOD POWERS MODAL -->
+<div id="godzilla-modal" role="dialog" aria-modal="true" aria-labelledby="gz-title">
+  <div class="gz-sheet">
+    <div class="people-head">
+      <div>
+        <div id="gz-title" class="people-title">Godzilla<span class="gz-badge">God Powers</span></div>
+        <div class="people-sub">Atomic Flight, breath beam, roar &amp; Earth flyover</div>
+      </div>
+      <button id="gz-close-btn" class="icon-btn" type="button" aria-label="Close">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="gz-body">
+      <div class="gz-forms" role="group" aria-label="Godzilla form">
+        <button class="gz-form-btn active" type="button" data-gz-form="atomic">
+          <span class="gz-form-dot" style="background:#38bdf8;"></span>Atomic
+        </button>
+        <button class="gz-form-btn" type="button" data-gz-form="evolved">
+          <span class="gz-form-dot" style="background:#f472b6;"></span>Evolved
+        </button>
+        <button class="gz-form-btn" type="button" data-gz-form="burning">
+          <span class="gz-form-dot" style="background:#fb923c;"></span>Burning
+        </button>
+      </div>
+
+      <div class="gz-powers">
+        <div class="gz-power-card">
+          <div class="gz-power-icon" aria-hidden="true">🦖</div>
+          <div class="gz-power-info">
+            <div class="gz-power-title">Atomic Flight <span class="gz-cmd-tag">/fly</span></div>
+            <div class="gz-power-desc">Jet-propelled flying Godzilla blasting across the screen &amp; sky.</div>
+          </div>
+          <div class="gz-power-actions">
+            <button class="gz-run-btn" type="button" data-gz-run="fly">Launch</button>
+            <button class="gz-share-btn" type="button" data-gz-share="fly">Send</button>
+          </div>
+        </div>
+
+        <div class="gz-power-card">
+          <div class="gz-power-icon" aria-hidden="true">⚡</div>
+          <div class="gz-power-info">
+            <div class="gz-power-title">Atomic Breath <span class="gz-cmd-tag">/atomic</span></div>
+            <div class="gz-power-desc">Full-width plasma beam sweep with dorsal charge &amp; tremor.</div>
+          </div>
+          <div class="gz-power-actions">
+            <button class="gz-run-btn" type="button" data-gz-run="atomic">Fire</button>
+            <button class="gz-share-btn" type="button" data-gz-share="atomic">Send</button>
+          </div>
+        </div>
+
+        <div class="gz-power-card">
+          <div class="gz-power-icon" aria-hidden="true">🔊</div>
+          <div class="gz-power-info">
+            <div class="gz-power-title">Sky Roar <span class="gz-cmd-tag">/roar</span></div>
+            <div class="gz-power-desc">Expanding sonic shockwaves with synthesized kaiju roar.</div>
+          </div>
+          <div class="gz-power-actions">
+            <button class="gz-run-btn" type="button" data-gz-run="roar">Roar</button>
+            <button class="gz-share-btn" type="button" data-gz-share="roar">Send</button>
+          </div>
+        </div>
+
+        <div class="gz-power-card">
+          <div class="gz-power-icon" aria-hidden="true">💥</div>
+          <div class="gz-power-info">
+            <div class="gz-power-title">Thermonuclear Pulse <span class="gz-cmd-tag">/pulse</span></div>
+            <div class="gz-power-desc">Massive supernova dome blast radiating across the screen.</div>
+          </div>
+          <div class="gz-power-actions">
+            <button class="gz-run-btn" type="button" data-gz-run="pulse">Unleash</button>
+            <button class="gz-share-btn" type="button" data-gz-share="pulse">Send</button>
+          </div>
+        </div>
+
+        <div class="gz-power-card">
+          <div class="gz-power-icon" aria-hidden="true">🌌</div>
+          <div class="gz-power-info">
+            <div class="gz-power-title">Cosmic Ascent <span class="gz-cmd-tag">/cosmic</span></div>
+            <div class="gz-power-desc">Zero-G flying Godzilla spiraling upward into deep space.</div>
+          </div>
+          <div class="gz-power-actions">
+            <button class="gz-run-btn" type="button" data-gz-run="cosmic">Ascend</button>
+            <button class="gz-share-btn" type="button" data-gz-share="cosmic">Send</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="gz-footer-row">
+        <span class="gz-hint">Type /fly, /atomic, /roar, /pulse or /cosmic in any chat</span>
+        <button id="gz-earth-fly-btn" class="iss-ctrl-btn active" type="button">Fly Over Earth ↗</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="gz-fx-layer" aria-hidden="true"></div>
 <div id="toast"></div>
 
 <!-- Firebase Compat SDKs -->
@@ -3012,6 +3478,12 @@ const peopleModal = document.getElementById('people-modal');
 const peopleSub = document.getElementById('people-sub');
 const peopleList = document.getElementById('people-list');
 const peopleCloseBtn = document.getElementById('people-close-btn');
+const godzillaBtn = document.getElementById('godzilla-btn');
+const godzillaModal = document.getElementById('godzilla-modal');
+const gzCloseBtn = document.getElementById('gz-close-btn');
+const gzEarthFlyBtn = document.getElementById('gz-earth-fly-btn');
+const issGzFlyBtn = document.getElementById('iss-gz-fly-btn');
+const gzFxLayer = document.getElementById('gz-fx-layer');
 const nasaBtn = document.getElementById('nasa-btn');
 const nasaModal = document.getElementById('nasa-modal');
 const nasaCloseBtn = document.getElementById('nasa-close-btn');
@@ -4879,6 +5351,15 @@ async function handleSendText() {
     await sendNasaSlashSearch(q);
     return;
   }
+  if (lowerText === '/godzilla') {
+    openGodzillaModal();
+    return;
+  }
+  const gzMatch = lowerText.match(/^\/(fly|atomic|roar|pulse|cosmic)(?:\s|$)/);
+  if (gzMatch) {
+    await castGodzillaPower(gzMatch[1], true);
+    return;
+  }
 
   await pushMessage({ type: 'text', text }, text);
 
@@ -6123,6 +6604,7 @@ function setGoogleMapVisible(visible) {
   issSvgMapEl.style.display = visible ? 'none' : 'block';
   issFollowBtn.style.display = visible ? 'inline-block' : 'none';
   issLayerBtn.style.display = visible ? 'inline-block' : 'none';
+  if (issGzFlyBtn) issGzFlyBtn.style.display = visible ? 'inline-block' : 'none';
   if (visible && issGmap) {
     setTimeout(() => {
       if (issGmap) issGmap.invalidateSize();
@@ -6736,10 +7218,308 @@ async function sendNasaSlashSearch(query) {
   }
 }
 
+// ---------------- Godzilla God Powers ----------------
+const GZ_FORMS = {
+  atomic:  { label: 'Atomic',  core: '#38bdf8', glow: '#2563eb', soft: 'rgba(56, 189, 248, 0.22)' },
+  evolved: { label: 'Evolved', core: '#f472b6', glow: '#c026d3', soft: 'rgba(244, 114, 182, 0.22)' },
+  burning: { label: 'Burning', core: '#fb923c', glow: '#dc2626', soft: 'rgba(251, 146, 60, 0.24)' }
+};
+
+const GZ_POWERS = {
+  fly:    { title: 'Atomic Flight',       emoji: '🦖', cmd: '/fly',    chat: 'unleashed Atomic Flight — soaring across the sky on plasma jets!' },
+  atomic: { title: 'Atomic Breath',       emoji: '⚡', cmd: '/atomic', chat: 'fired a full-power Atomic Breath beam!' },
+  roar:   { title: 'Sky Roar',            emoji: '🔊', cmd: '/roar',   chat: 'unleashed a thunderous Sky Roar!' },
+  pulse:  { title: 'Thermonuclear Pulse', emoji: '💥', cmd: '/pulse',  chat: 'detonated a Thermonuclear Pulse shockwave!' },
+  cosmic: { title: 'Cosmic Ascent',       emoji: '🌌', cmd: '/cosmic', chat: 'engaged Zero-G Cosmic Ascent into orbit!' }
+};
+
+let gzActiveForm = 'atomic';
+let gzEarthFlyTimer = null;
+let gzEarthMarker = null;
+let gzEarthTrail = null;
+try {
+  const savedGzForm = localStorage.getItem('crazy_chat_gz_form_v1');
+  if (savedGzForm && GZ_FORMS[savedGzForm]) gzActiveForm = savedGzForm;
+} catch (_) {}
+
+function applyGodzillaForm(formKey) {
+  const key = GZ_FORMS[formKey] ? formKey : 'atomic';
+  gzActiveForm = key;
+  const f = GZ_FORMS[key];
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--gz-core', f.core);
+  rootStyle.setProperty('--gz-glow', f.glow);
+  rootStyle.setProperty('--gz-soft', f.soft);
+  if (godzillaBtn) godzillaBtn.style.color = f.core;
+  if (issGzFlyBtn) issGzFlyBtn.style.color = f.core;
+  if (godzillaModal) {
+    godzillaModal.querySelectorAll('.gz-form-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.gzForm === key);
+    });
+  }
+  try { localStorage.setItem('crazy_chat_gz_form_v1', key); } catch (_) {}
+}
+
+function openGodzillaModal() {
+  applyGodzillaForm(gzActiveForm);
+  if (godzillaModal) godzillaModal.classList.add('show');
+}
+
+function closeGodzillaModal() {
+  if (godzillaModal) godzillaModal.classList.remove('show');
+}
+
+function playGodzillaRoar() {
+  if (!soundEnabled) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(190, now);
+    osc1.frequency.exponentialRampToValueAtTime(640, now + 0.18);
+    osc1.frequency.exponentialRampToValueAtTime(125, now + 1.05);
+
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(92, now);
+    osc2.frequency.exponentialRampToValueAtTime(210, now + 0.22);
+    osc2.frequency.exponentialRampToValueAtTime(52, now + 1.1);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(750, now);
+    filter.frequency.exponentialRampToValueAtTime(320, now + 1.1);
+    filter.Q.value = 2.2;
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + 1.25);
+    osc2.stop(now + 1.25);
+    setTimeout(() => { try { ctx.close(); } catch (_) {} }, 1400);
+  } catch (_) {}
+}
+
+function triggerGzShake() {
+  if (!appEl) return;
+  appEl.classList.remove('gz-shake');
+  void appEl.offsetWidth;
+  appEl.classList.add('gz-shake');
+  setTimeout(() => appEl.classList.remove('gz-shake'), 620);
+}
+
+function showGzBanner(text) {
+  const el = document.createElement('div');
+  el.className = 'gz-banner-toast';
+  el.textContent = text;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2300);
+}
+
+function spawnGzEmbers(count, originX, originY) {
+  if (!gzFxLayer) return;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('span');
+    p.className = 'gz-ember';
+    p.style.left = (originX + (Math.random() - 0.5) * 140) + '%';
+    p.style.top = (originY + (Math.random() - 0.5) * 40) + '%';
+    p.style.setProperty('--dx', `${Math.round((Math.random() - 0.5) * 180)}px`);
+    p.style.setProperty('--dy', `${Math.round(-40 - Math.random() * 140)}px`);
+    p.style.animationDelay = `${(Math.random() * 0.45).toFixed(2)}s`;
+    gzFxLayer.appendChild(p);
+    setTimeout(() => p.remove(), 1900);
+  }
+}
+
+function buildFlyingGodzillaSvg() {
+  const f = GZ_FORMS[gzActiveForm] || GZ_FORMS.atomic;
+  return `<div class="gz-jet-flame"></div>
+    <svg width="132" height="92" viewBox="0 0 132 92" fill="none" aria-hidden="true">
+      <path d="M18 56 L30 48 L36 33 L46 43 L54 24 L65 40 L76 28 L84 44 L96 42 L114 36 L122 42 L118 50 L102 53 L100 66 L90 66 L87 56 L72 60 L66 73 L55 73 L53 60 L18 65 Z" fill="#0f172a" stroke="${f.core}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M36 35 L43 44 L54 26 L63 42 L75 30 L82 45" stroke="${f.core}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="111" cy="42" r="2.6" fill="#ffffff"/>
+    </svg>`;
+}
+
+function playGodzillaEffect(power) {
+  if (!gzFxLayer || !GZ_POWERS[power]) return;
+  const info = GZ_POWERS[power];
+  const f = GZ_FORMS[gzActiveForm] || GZ_FORMS.atomic;
+  showGzBanner(`${info.emoji} ${f.label} · ${info.title}`);
+
+  if (power === 'fly' || power === 'cosmic') {
+    const flyer = document.createElement('div');
+    flyer.className = 'gz-flyer' + (power === 'cosmic' ? ' cosmic' : '');
+    flyer.innerHTML = buildFlyingGodzillaSvg();
+    if (power === 'cosmic') {
+      const veil = document.createElement('div');
+      veil.className = 'gz-cosmic-veil';
+      gzFxLayer.appendChild(veil);
+      setTimeout(() => veil.remove(), 3600);
+    }
+    gzFxLayer.appendChild(flyer);
+    spawnGzEmbers(16, 50, power === 'cosmic' ? 58 : 44);
+    triggerGzShake();
+    playGodzillaRoar();
+    setTimeout(() => flyer.remove(), 3600);
+  } else if (power === 'atomic') {
+    const wrap = document.createElement('div');
+    wrap.className = 'gz-beam-wrap';
+    wrap.innerHTML = '<div class="gz-beam"></div>';
+    gzFxLayer.appendChild(wrap);
+    spawnGzEmbers(18, 50, 50);
+    triggerGzShake();
+    playGodzillaRoar();
+    setTimeout(() => wrap.remove(), 2200);
+  } else if (power === 'roar') {
+    for (let i = 0; i < 3; i++) {
+      const ring = document.createElement('div');
+      ring.className = 'gz-ring';
+      ring.style.animationDelay = `${i * 0.24}s`;
+      gzFxLayer.appendChild(ring);
+      setTimeout(() => ring.remove(), 2000);
+    }
+    triggerGzShake();
+    playGodzillaRoar();
+  } else if (power === 'pulse') {
+    const dome = document.createElement('div');
+    dome.className = 'gz-pulse-dome';
+    gzFxLayer.appendChild(dome);
+    spawnGzEmbers(22, 50, 50);
+    triggerGzShake();
+    playGodzillaRoar();
+    setTimeout(() => dome.remove(), 1900);
+  }
+}
+
+async function castGodzillaPower(power, shareToChat = false) {
+  if (!GZ_POWERS[power]) return;
+  closeGodzillaModal();
+  playGodzillaEffect(power);
+
+  if (shareToChat) {
+    const info = GZ_POWERS[power];
+    const formLabel = (GZ_FORMS[gzActiveForm] || GZ_FORMS.atomic).label;
+    const msg = `${info.emoji} [${formLabel} Godzilla] ${currentUser ? currentUser.name : 'Someone'} ${info.chat} (${info.cmd})`;
+    if (activeChatId && activePeer) {
+      await pushMessage({ type: 'text', text: msg }, `${info.emoji} ${info.title}`);
+    } else {
+      sharePayloadToChat({ type: 'text', text: msg }, `${info.emoji} ${info.title}`);
+    }
+  }
+}
+
+function clearEarthGodzilla() {
+  if (gzEarthFlyTimer) { clearInterval(gzEarthFlyTimer); gzEarthFlyTimer = null; }
+  if (issGmap && gzEarthMarker) { try { issGmap.removeLayer(gzEarthMarker); } catch (_) {} }
+  if (issGmap && gzEarthTrail) { try { issGmap.removeLayer(gzEarthTrail); } catch (_) {} }
+  gzEarthMarker = null;
+  gzEarthTrail = null;
+}
+
+async function launchEarthGodzillaFlyover() {
+  if (!issGmap || !window.L) {
+    try { await ensureGoogleMapsLoaded(); } catch (_) {}
+  }
+  if (!issGmap || !window.L) {
+    showToast('Wait for the 2D Earth map to load…');
+    return;
+  }
+  clearEarthGodzilla();
+  const f = GZ_FORMS[gzActiveForm] || GZ_FORMS.atomic;
+  const startLat = issLatest ? Math.max(-55, Math.min(55, issLatest.lat - 14)) : 12;
+  const startLon = issLatest ? issLatest.lon - 65 : 40;
+  const steps = 60;
+  let step = 0;
+  const path = [];
+
+  gzEarthTrail = L.polyline([], {
+    color: f.core,
+    weight: 3.5,
+    opacity: 0.9,
+    dashArray: '6 5',
+    interactive: false
+  }).addTo(issGmap);
+
+  const icon = L.divIcon({
+    className: '',
+    html: '<div class="gz-map-icon" aria-label="Flying Godzilla">🦖</div>',
+    iconSize: [24, 24],
+    iconAnchor: [12, 12]
+  });
+  gzEarthMarker = L.marker([startLat, startLon], { icon, interactive: false }).addTo(issGmap);
+  playGodzillaRoar();
+  showGzBanner(`🦖 ${f.label} Godzilla flying over Earth!`);
+
+  const prevFollow = issFollowEnabled;
+  issFollowEnabled = false;
+  issFollowBtn.classList.remove('active');
+
+  gzEarthFlyTimer = setInterval(() => {
+    if (!issGmap || !gzEarthMarker) { clearEarthGodzilla(); return; }
+    step++;
+    const t = step / steps;
+    const lat = Math.max(-72, Math.min(72, startLat + Math.sin(t * Math.PI * 1.4) * 26 + t * 14));
+    const lon = startLon + t * 130;
+    const pos = [lat, lon];
+    path.push(pos);
+    gzEarthMarker.setLatLng(pos);
+    gzEarthTrail.setLatLngs(path);
+    issGmap.panTo(pos, { animate: false });
+    if (step >= steps) {
+      clearInterval(gzEarthFlyTimer);
+      gzEarthFlyTimer = null;
+      issFollowEnabled = prevFollow;
+      issFollowBtn.classList.toggle('active', prevFollow);
+      setTimeout(clearEarthGodzilla, 1400);
+    }
+  }, 55);
+}
+
+applyGodzillaForm(gzActiveForm);
+if (godzillaBtn) godzillaBtn.addEventListener('click', openGodzillaModal);
+if (gzCloseBtn) gzCloseBtn.addEventListener('click', closeGodzillaModal);
+if (godzillaModal) {
+  godzillaModal.addEventListener('click', (e) => { if (e.target === godzillaModal) closeGodzillaModal(); });
+  godzillaModal.querySelectorAll('.gz-form-btn').forEach((btn) => {
+    btn.addEventListener('click', () => applyGodzillaForm(btn.dataset.gzForm));
+  });
+  godzillaModal.querySelectorAll('.gz-run-btn').forEach((btn) => {
+    btn.addEventListener('click', () => castGodzillaPower(btn.dataset.gzRun, false));
+  });
+  godzillaModal.querySelectorAll('.gz-share-btn').forEach((btn) => {
+    btn.addEventListener('click', () => castGodzillaPower(btn.dataset.gzShare, true));
+  });
+}
+if (gzEarthFlyBtn) {
+  gzEarthFlyBtn.addEventListener('click', () => {
+    closeGodzillaModal();
+    nasaActiveTab = 'live';
+    openNasaModal();
+    setTimeout(launchEarthGodzillaFlyover, 450);
+  });
+}
+if (issGzFlyBtn) issGzFlyBtn.addEventListener('click', launchEarthGodzillaFlyover);
+
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (lightboxModal.classList.contains('show')) {
     lightboxModal.classList.remove('show');
+  } else if (godzillaModal && godzillaModal.classList.contains('show')) {
+    closeGodzillaModal();
   } else if (nasaModal.classList.contains('show')) {
     closeNasaModal();
   } else if (profileModal.classList.contains('show')) {
